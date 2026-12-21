@@ -38,6 +38,7 @@ export function ShortcutHelp({
 
   const treeShortcuts: Array<[string, string]> = [
     [SHORTCUT_KEYS.selectRow, t.shortcutSelectNode],
+    [SHORTCUT_KEYS.jumpToEdge, t.shortcutJumpToEdge],
     ["h / l / ← / →", t.shortcutExpandNode],
     [SHORTCUT_KEYS.collapseTree, t.shortcutCollapseTree],
     [SHORTCUT_KEYS.addChild, t.shortcutAddChildAndEdit],

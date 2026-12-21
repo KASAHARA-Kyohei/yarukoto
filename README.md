@@ -111,6 +111,7 @@ npm run tauri icon -- public/yarukoto-icon.svg --ios-color '#142F37' --output sr
 ### Tree
 
 - `j` / `k` / `↑` / `↓` — select a node.
+- `gg` / `G` — jump to the first / last visible row.
 - `h` / `l` / `←` / `→` — collapse or expand a branch, or move to its parent or first child.
 - `za` — collapse the current tree.
 - `a` — add a child node.

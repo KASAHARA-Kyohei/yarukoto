@@ -186,7 +186,7 @@ export function useKeyboardShortcuts({
   createRootInProjects: () => Promise<unknown>;
   createSiblingAbove: () => Promise<unknown>;
   createSiblingBelow: () => Promise<unknown>;
-  deleteSelected: () => Promise<unknown>;
+  deleteSelected: (rows: FlatTreeNode[]) => Promise<unknown>;
   detailFieldRefs: {
     dueDate: RefObject<HTMLButtonElement | null>;
     memo: RefObject<HTMLTextAreaElement | null>;
@@ -570,7 +570,7 @@ export function useKeyboardShortcuts({
         createChild,
         createSiblingAbove,
         createSiblingBelow,
-        deleteSelected,
+        deleteSelected: () => deleteSelected(visibleNodes),
         handleH,
         handleL,
         indentSelected,
@@ -681,5 +681,6 @@ export function useKeyboardShortcuts({
     resetCalendarMonthToToday,
     restorePendingDelete,
     setActivePane,
+    visibleNodes,
   ]);
 }

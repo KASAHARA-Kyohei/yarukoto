@@ -51,7 +51,44 @@ describe("getDeleteSelectionFallback", () => {
         oldParentId: "root",
         visibleNodes: visible(nodes),
       }),
-    ).toBe("root");
+    ).toBe("sibling");
+  });
+
+  it("selects the previous visible row when deleting the last branch", () => {
+    const nodes = [
+      node("root", null, 0),
+      node("previous", "root", 0),
+      node("hidden", "previous", 0),
+      node("target", "root", 1),
+      node("child", "target", 0),
+    ];
+
+    expect(
+      getDeleteSelectionFallback({
+        deletedNodeId: "target",
+        nodes,
+        oldParentId: "root",
+        visibleNodes: visible(nodes.filter(({ id }) => id !== "hidden")),
+      }),
+    ).toBe("previous");
+  });
+
+  it("skips filtered rows when choosing the next task", () => {
+    const nodes = [
+      node("root", null, 0),
+      node("target", "root", 0),
+      node("hidden", "root", 1),
+      node("next", "root", 2),
+    ];
+
+    expect(
+      getDeleteSelectionFallback({
+        deletedNodeId: "target",
+        nodes,
+        oldParentId: "root",
+        visibleNodes: visible(nodes.filter(({ id }) => id !== "hidden")),
+      }),
+    ).toBe("next");
   });
 
   it("falls back to the remaining first node when parent is also deleted", () => {

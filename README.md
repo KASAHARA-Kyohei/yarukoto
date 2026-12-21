@@ -1,8 +1,19 @@
 # yarukoto
 
+[![GitHub Release](https://img.shields.io/github/v/release/KASAHARA-Kyohei/yarukoto)](https://github.com/KASAHARA-Kyohei/yarukoto/releases/latest)
+
 [日本語版](./README.ja.md)
 
 yarukoto is a desktop app for managing projects at the speed of thought, built with Tauri v2. Organize ideas, notes, decisions, tasks, and schedules in a tree, then use that same tree to manage your project.
+
+## Download
+
+Choose an installer under **Assets** on the [latest release](https://github.com/KASAHARA-Kyohei/yarukoto/releases/latest).
+
+- **macOS (Apple Silicon)** — Open the `_aarch64.dmg` file and drag yarukoto to Applications.
+- **Windows (x64)** — Run the `_x64-setup.exe` installer.
+
+The initial release has no developer code signature or macOS notarization. Your OS may show a warning or block launch.
 
 ## Features
 

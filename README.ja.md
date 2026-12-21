@@ -1,8 +1,19 @@
 # yarukoto
 
+[![GitHub Release](https://img.shields.io/github/v/release/KASAHARA-Kyohei/yarukoto)](https://github.com/KASAHARA-Kyohei/yarukoto/releases/latest)
+
 [English](./README.md)
 
 思考の速度でプロジェクト管理するための、Tauri v2 製デスクトップアプリです。アイデア、メモ、決定事項、タスク、予定をツリーで整理し、そのままプロジェクト管理につなげます。
+
+## ダウンロード
+
+[最新リリース](https://github.com/KASAHARA-Kyohei/yarukoto/releases/latest) の **Assets** から、お使いの環境に合うファイルを選んでください。
+
+- **macOS（Apple Silicon）** — `_aarch64.dmg` を開き、yarukoto を「アプリケーション」にドラッグします。
+- **Windows（x64）** — `_x64-setup.exe` を実行します。
+
+初回リリースは開発者によるコード署名と macOS の公証を行っていないため、OS が警告を表示したり起動をブロックしたりする場合があります。
 
 ## 現在の実装状態
 

@@ -2,6 +2,11 @@ name: tauri-build
 
 on:
   workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -14,13 +19,22 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22.12.0
           cache: npm
+
+      - name: Check release version and notes
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          test -s "releases/$GITHUB_REF_NAME.md"
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -33,13 +47,45 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      - name: Test
+        run: npm test
+
       - name: Build Tauri app
         run: npm run tauri build
 
       - name: Upload bundle artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: yarukoto-${{ matrix.os }}
           if-no-files-found: error
           path: |
             src-tauri/target/release/bundle/**
+
+  draft:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: yarukoto-*
+          path: bundles
+      - name: Create draft with installers and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          mac=(bundles/*/dmg/*_aarch64.dmg)
+          win=(bundles/*/nsis/*_x64-setup.exe)
+          test "${#mac[@]}" -eq 1
+          test "${#win[@]}" -eq 1
+          mkdir installers
+          cp "${mac[0]}" "${win[0]}" installers/
+          (cd installers && sha256sum *.dmg *.exe > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" installers/* --draft --verify-tag \
+            --title "yarukoto $GITHUB_REF_NAME" --notes-file "releases/$GITHUB_REF_NAME.md"

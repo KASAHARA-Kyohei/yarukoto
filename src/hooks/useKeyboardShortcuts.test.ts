@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { getVisibleTree } from "@/domain/nodes/tree";
 import type { YarukotoNode } from "@/domain/nodes/types";
 import {
   getNextCenterView,
@@ -8,6 +9,7 @@ import {
   isEditableTagName,
 } from "./useKeyboardShortcuts";
 import {
+  getTreeJumpTarget,
   handleCalendarViewShortcut,
   handleDatePickerShortcut,
   handleDetailDialogShortcut,
@@ -33,6 +35,33 @@ function rootNode(id: string, sortOrder = 0): YarukotoNode {
     updatedAt: "2026-01-01T00:00:00.000Z",
   };
 }
+
+describe("getTreeJumpTarget", () => {
+  const rows = getVisibleTree(
+    [
+      rootNode("root"),
+      { ...rootNode("last"), parentId: "root" },
+      { ...rootNode("hidden"), parentId: "last" },
+    ],
+    "root",
+    new Set(["root"]),
+  );
+
+  it("requires two consecutive g presses within the shortcut timeout", () => {
+    expect(getTreeJumpTarget("g", null, 1000, rows)).toBeUndefined();
+    expect(getTreeJumpTarget("g", 1000, 1100, rows)).toBe("root");
+    expect(getTreeJumpTarget("g", 1000, 1650, rows)).toBeUndefined();
+  });
+
+  it("jumps to the last visible row with G, skipping collapsed children", () => {
+    expect(getTreeJumpTarget("G", null, 1000, rows)).toBe("last");
+  });
+
+  it("ignores jumps in an empty tree", () => {
+    expect(getTreeJumpTarget("G", null, 1000, [])).toBeUndefined();
+    expect(getTreeJumpTarget("g", 1000, 1100, [])).toBeUndefined();
+  });
+});
 
 describe("isEditableTagName", () => {
   it("treats form fields as editable targets", () => {

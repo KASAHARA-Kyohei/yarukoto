@@ -123,7 +123,7 @@ export function useYarukotoNodeMutations({
     [loadNodes, runAction],
   );
 
-  const deleteSelected = useCallback(async () => {
+  const deleteSelected = useCallback(async (rows = visibleNodes) => {
     if (!selectedNode) {
       return null;
     }
@@ -133,7 +133,7 @@ export function useYarukotoNodeMutations({
         deletedNodeId: selectedNode.id,
         nodes,
         oldParentId,
-        visibleNodes,
+        visibleNodes: rows,
       });
       await loadNodes(fallback);
       const snapshot = createDeleteUndoSnapshot({

@@ -6,6 +6,7 @@ import {
   isDetailSelectField,
   isDateField,
 } from "@/app/types";
+import type { FlatTreeNode } from "@/domain/nodes/types";
 
 type ShortcutAction = () => void | Promise<unknown>;
 export type RunShortcut = (action: ShortcutAction) => void;
@@ -351,6 +352,19 @@ export function handleKanbanViewShortcut({
       break;
   }
   return true;
+}
+
+export function getTreeJumpTarget(
+  key: string,
+  previousG: number | null,
+  now: number,
+  rows: FlatTreeNode[],
+) {
+  if (key === "G") return rows[rows.length - 1]?.node.id;
+  if (key === "g" && previousG !== null && now - previousG < 650) {
+    return rows[0]?.node.id;
+  }
+  return undefined;
 }
 
 export function handleTreeViewShortcut({

@@ -20,6 +20,7 @@ import {
   type YarukotoNode,
 } from "@/domain/nodes/types";
 import {
+  getTreeJumpTarget,
   handleCalendarViewShortcut,
   handleDatePickerShortcut,
   handleDateTextShortcut,
@@ -186,7 +187,7 @@ export function useKeyboardShortcuts({
   createRootInProjects: () => Promise<unknown>;
   createSiblingAbove: () => Promise<unknown>;
   createSiblingBelow: () => Promise<unknown>;
-  deleteSelected: () => Promise<unknown>;
+  deleteSelected: (rows: FlatTreeNode[]) => Promise<unknown>;
   detailFieldRefs: {
     dueDate: RefObject<HTMLButtonElement | null>;
     memo: RefObject<HTMLTextAreaElement | null>;
@@ -245,6 +246,7 @@ export function useKeyboardShortcuts({
   toggleExpanded: (nodeId: string) => void;
   visibleNodes: FlatTreeNode[];
 }) {
+  const lastGRef = useRef<number | null>(null);
   const lastDRef = useRef(0);
   const lastZRef = useRef(0);
 
@@ -390,6 +392,8 @@ export function useKeyboardShortcuts({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      const previousG = lastGRef.current;
+      lastGRef.current = null;
       if (isShortcutHelpOpen) {
         if (event.key === "Escape" || event.key === "?") {
           event.preventDefault();
@@ -563,6 +567,20 @@ export function useKeyboardShortcuts({
         return;
       }
 
+      if (event.key === "g" || event.key === "G") {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.isComposing) {
+          return;
+        }
+        const now = Date.now();
+        const target = getTreeJumpTarget(event.key, previousG, now, visibleNodes);
+        if (target) {
+          run(() => selectNode(target));
+        } else if (event.key === "g") {
+          lastGRef.current = now;
+        }
+        return;
+      }
+
       handleTreeViewShortcut({
         key: event.key,
         run,
@@ -570,7 +588,7 @@ export function useKeyboardShortcuts({
         createChild,
         createSiblingAbove,
         createSiblingBelow,
-        deleteSelected,
+        deleteSelected: () => deleteSelected(visibleNodes),
         handleH,
         handleL,
         indentSelected,
@@ -680,6 +698,8 @@ export function useKeyboardShortcuts({
     outdentSelected,
     resetCalendarMonthToToday,
     restorePendingDelete,
+    selectNode,
     setActivePane,
+    visibleNodes,
   ]);
 }

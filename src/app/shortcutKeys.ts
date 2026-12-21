@@ -1,5 +1,6 @@
 export const SHORTCUT_KEYS = {
   selectRow: "j / k / ↑ / ↓",
+  jumpToEdge: "gg / G",
   collapseNode: "h / ←",
   expandNode: "l / →",
   collapseTree: "za",

@@ -98,6 +98,34 @@ export class NodeRepository {
     return nodes[0];
   }
 
+  async pasteNodes(nodes: YarukotoNode[]) {
+    const root = nodes[0];
+    if (!root) return;
+    const db = await getNodeDb();
+    await withWriteQueue(async () => {
+      // A single SQLite statement keeps the subtree and sibling shifts atomic.
+      // JSON avoids a separate bind parameter for every field of every node.
+      await db.execute(
+        `INSERT INTO nodes (
+          id, parent_id, title, type, status, priority, memo, start_date, due_date,
+          sort_order, created_at, updated_at
+        )
+        SELECT json_extract(value, '$.id'), json_extract(value, '$.parentId'),
+               json_extract(value, '$.title'), json_extract(value, '$.type'),
+               json_extract(value, '$.status'), json_extract(value, '$.priority'),
+               json_extract(value, '$.memo'), NULL, NULL, json_extract(value, '$.sortOrder'),
+               json_extract(value, '$.createdAt'), json_extract(value, '$.updatedAt')
+        FROM json_each($1)
+        UNION ALL
+        SELECT id, parent_id, title, type, status, priority, memo, start_date, due_date,
+               sort_order + 1, created_at, updated_at
+        FROM nodes WHERE parent_id IS $2 AND sort_order >= $3
+        ON CONFLICT(id) DO UPDATE SET sort_order = excluded.sort_order`,
+        [JSON.stringify(nodes), root.parentId, root.sortOrder],
+      );
+    });
+  }
+
   async updateNode(id: string, input: UpdateNodeInput) {
     const current = (await this.listNodes()).find((node) => node.id === id);
     if (!current) {

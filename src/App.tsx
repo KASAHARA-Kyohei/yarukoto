@@ -41,6 +41,7 @@ function App() {
   const [activePane, setActivePane] = useState<ActivePane>("center");
   const [isProjectsPaneVisible, setIsProjectsPaneVisible] = useState(true);
   const [centerView, setCenterView] = useState<CenterView>("tree");
+  const pastedRow = useRef<string | null>(null);
   const [treeFilters, setTreeFilters] = useState<TreeFilters>({});
   const [collapsedFilterIds, setCollapsedFilterIds] = useState(new Set<string>());
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
@@ -83,6 +84,8 @@ function App() {
     deleteSelected,
     error,
     expandedIds,
+    handleTreeClipboard,
+    treeClipboardNotice,
     indentSelected,
     importTree,
     isLoading,
@@ -178,7 +181,20 @@ function App() {
 
   useEffect(() => {
     if (centerView !== "tree" || isDetailDialogOpen || isMutating) return;
+    const revealPaste = selectedId !== null && selectedId === pastedRow.current;
+    pastedRow.current = null;
     if (filteredNodes && !treeVisibleNodes.some(({ node }) => node.id === selectedId)) {
+      if (revealPaste) {
+        const parentId = selectedNode?.parentId;
+        if (parentId && collapsedFilterIds.has(parentId) &&
+            filteredNodes.some((node) => node.id === selectedId)) {
+          toggleTreeExpanded(parentId);
+        } else {
+          setTreeFilters({});
+          setCollapsedFilterIds(new Set());
+        }
+        return;
+      }
       const nextId = treeVisibleNodes[0]?.node.id ?? null;
       if (nextId !== selectedId) selectNode(nextId);
     } else if (!filteredNodes && selectedId === null && activeRootId) {
@@ -187,11 +203,14 @@ function App() {
   }, [
     activeRootId,
     centerView,
+    collapsedFilterIds,
     filteredNodes,
     isDetailDialogOpen,
     isMutating,
     selectNode,
     selectedId,
+    selectedNode,
+    toggleTreeExpanded,
     treeVisibleNodes,
   ]);
 
@@ -433,6 +452,10 @@ function App() {
     onCloseDetailDialog: () => setIsDetailDialogOpen(false),
     onCloseShortcutHelp: () => setIsShortcutHelpOpen(false),
     onOpenDetailDialog: () => openDetailEditor(selectedNode),
+    onTreeClipboard: async (command) => {
+      const pastedId = await handleTreeClipboard(command);
+      if (pastedId) pastedRow.current = pastedId;
+    },
     onCopyLlmReview: copyReview,
     onExportToFile: exportToFile,
     onOpenFocusHint: () => setIsFocusHintOpen(true),
@@ -588,6 +611,8 @@ function App() {
             <span className="text-destructive">
               {t.actionFailed(actionError)}
             </span>
+          ) : treeClipboardNotice ? (
+            <span role="status">{treeClipboardNotice}</span>
           ) : llmExchangeNotice ? (
             <span
               className={

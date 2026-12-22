@@ -124,6 +124,17 @@ npm run tauri icon -- public/yarukoto-icon.svg --ios-color '#142F37' --output sr
 - `J` / `K` — move the selected node down or up.
 - `>` / `<` — indent or outdent the selected node.
 
+#### Copy and paste in the tree
+
+Press and release `Space`, then press the next key within 1.5 seconds. Use Shift for uppercase letters. Escape cancels the sequence.
+
+- `Space → y` copies the selected node and all descendants, including collapsed or hidden rows.
+- `Space → Y` copies just the selected node.
+- `Space → p` pastes immediately below the selection at the same level.
+- `Space → P` appends the copy as the last child.
+
+Paste as often as needed, even in another project. Each copy keeps its status, priority, type, title and notes, with new IDs and blank dates. The in-app clipboard lasts until you close the app and leaves the system clipboard untouched. If the pasted row falls outside the current filters, the app clears the filters to show it.
+
 ### Kanban
 
 - `j` / `k` / `↑` / `↓` — select a card in the same column.

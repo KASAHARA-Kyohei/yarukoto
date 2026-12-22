@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import {
   DETAIL_FIELDS,
   type ActivePane,
@@ -13,6 +13,7 @@ import {
   type KanbanModel,
   type KanbanSelectionDirection,
 } from "@/domain/nodes/kanban";
+import type { TreeClipboardCommand } from "@/domain/nodes/treeClipboard";
 import { getChildren } from "@/domain/nodes/tree";
 import {
   type FlatTreeNode,
@@ -31,6 +32,43 @@ import {
   handleReportViewShortcut,
   handleTreeViewShortcut,
 } from "./keyboardShortcutHandlers";
+
+const leaderCommands = new Map<string, TreeClipboardCommand>([
+  ["y", "copyBranch"],
+  ["Y", "copyNode"],
+  ["p", "pasteBelow"],
+  ["P", "pasteChild"],
+]);
+
+export function createTreeLeader() {
+  let deadline = 0;
+  const reset = () => {
+    deadline = 0;
+  };
+
+  function press(
+    event: Pick<KeyboardEvent, "key" | "repeat" | "ctrlKey" | "metaKey" | "altKey" | "isComposing">,
+    now: number,
+  ) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
+      reset();
+      return;
+    }
+    if (event.key === "Shift") return;
+    if (event.key === " ") {
+      if (!event.repeat) deadline = now + 1500;
+      return "handled";
+    }
+    const command = leaderCommands.get(event.key);
+    const pending = now < deadline;
+    reset();
+    // Holding the second key must never trigger the standalone AI/file command.
+    if (command && event.repeat) return "handled";
+    return pending ? command ?? "handled" : undefined;
+  }
+
+  return { press, reset };
+}
 
 export function isEditableTagName(tagName: string) {
   return ["INPUT", "TEXTAREA", "SELECT"].includes(tagName);
@@ -152,6 +190,7 @@ export function useKeyboardShortcuts({
   onOpenLlmImport,
   onOpenShortcutHelp,
   onToggleProjectsPane,
+  onTreeClipboard,
   pendingUndoDelete,
   restorePendingDelete,
   roots,
@@ -233,6 +272,7 @@ export function useKeyboardShortcuts({
   onOpenLlmImport: () => Promise<void>;
   onOpenShortcutHelp: () => void;
   onToggleProjectsPane: () => void;
+  onTreeClipboard: (command: TreeClipboardCommand) => Promise<unknown>;
   pendingUndoDelete: { title: string } | null;
   restorePendingDelete: () => Promise<unknown>;
   outdentSelected: () => Promise<void>;
@@ -246,6 +286,7 @@ export function useKeyboardShortcuts({
   toggleExpanded: (nodeId: string) => void;
   visibleNodes: FlatTreeNode[];
 }) {
+  const [leader] = useState(createTreeLeader);
   const lastGRef = useRef<number | null>(null);
   const lastDRef = useRef(0);
   const lastZRef = useRef(0);
@@ -395,25 +436,26 @@ export function useKeyboardShortcuts({
       const previousG = lastGRef.current;
       lastGRef.current = null;
       if (isShortcutHelpOpen) {
+        leader.reset();
         if (event.key === "Escape" || event.key === "?") {
           event.preventDefault();
           onCloseShortcutHelp();
         }
         return;
       }
-      if (isFocusHintOpen) {
-        return;
-      }
-      if (isLlmImportOpen) {
+      if (isFocusHintOpen || isLlmImportOpen) {
+        leader.reset();
         return;
       }
       if (isEditableTarget(event.target)) {
+        leader.reset();
         if (event.key === "Escape") {
           (event.target as HTMLElement).blur();
         }
         return;
       }
       if (isMutating) {
+        leader.reset();
         return;
       }
 
@@ -421,6 +463,19 @@ export function useKeyboardShortcuts({
         event.preventDefault();
         void action();
       };
+
+      if (activePane === "center" && centerView === "tree" && !isDetailDialogOpen) {
+        const command = leader.press(event, Date.now());
+        if (command) {
+          event.preventDefault();
+          lastDRef.current = 0;
+          lastZRef.current = 0;
+          if (command !== "handled") void onTreeClipboard(command);
+          return;
+        }
+      } else {
+        leader.reset();
+      }
 
       if (event.ctrlKey && event.key === "t") {
         run(cycleTheme);
@@ -624,7 +679,13 @@ export function useKeyboardShortcuts({
     };
 
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("blur", leader.reset);
+    window.addEventListener("pointerdown", leader.reset);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("blur", leader.reset);
+      window.removeEventListener("pointerdown", leader.reset);
+    };
   }, [
     activeRootId,
     activeDateField,
@@ -664,6 +725,7 @@ export function useKeyboardShortcuts({
     isMutating,
     isProjectsPaneVisible,
     isShortcutHelpOpen,
+    leader,
     moveCalendarCursorByDays,
     moveCalendarCursorByMonths,
     moveCalendarCursorToToday,
@@ -694,6 +756,7 @@ export function useKeyboardShortcuts({
     onOpenLlmImport,
     onOpenShortcutHelp,
     onToggleProjectsPane,
+    onTreeClipboard,
     pendingUndoDelete,
     outdentSelected,
     resetCalendarMonthToToday,

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { getVisibleTree } from "@/domain/nodes/tree";
 import type { YarukotoNode } from "@/domain/nodes/types";
 import {
+  createTreeLeader,
   getNextCenterView,
   getNextDetailField,
   getNextRootId,
@@ -699,5 +700,43 @@ describe("isEditableTagName", () => {
     expect(onImportFromFile).toHaveBeenCalledTimes(key === "P" ? 1 : 0);
     expect(onOpenLlmImport).toHaveBeenCalledTimes(key === "p" ? 1 : 0);
     expect(createSiblingAbove).not.toHaveBeenCalled();
+  });
+});
+
+describe("tree clipboard leader", () => {
+  const key = (key: string) => ({
+    key, repeat: false, ctrlKey: false, metaKey: false, altKey: false, isComposing: false,
+  });
+
+  it.each([
+    ["y", "copyBranch"], ["Y", "copyNode"],
+    ["p", "pasteBelow"], ["P", "pasteChild"],
+  ])("routes Space then %s once and keeps standalone keys available", (letter, command) => {
+    const leader = createTreeLeader();
+    expect(leader.press(key(letter), 10)).toBeUndefined();
+    expect(leader.press(key(" "), 100)).toBe("handled");
+    if (letter === letter.toUpperCase()) leader.press(key("Shift"), 200);
+    expect(leader.press(key(letter), 300)).toBe(command);
+    expect(leader.press({ ...key(letter), repeat: true }, 400)).toBe("handled");
+    expect(leader.press(key(letter), 500)).toBeUndefined();
+  });
+
+  it("cancels on escape, focus change, or timeout", () => {
+    const leader = createTreeLeader();
+    leader.press(key(" "), 0);
+    leader.press(key("Escape"), 100);
+    expect(leader.press(key("p"), 200)).toBeUndefined();
+    leader.press(key(" "), 300);
+    leader.reset();
+    expect(leader.press(key("y"), 400)).toBeUndefined();
+    leader.press(key(" "), 500);
+    expect(leader.press(key("P"), 2100)).toBeUndefined();
+  });
+
+  it("ignores modified spaces and composition", () => {
+    const leader = createTreeLeader();
+    expect(leader.press({ ...key(" "), ctrlKey: true }, 100)).toBeUndefined();
+    expect(leader.press({ ...key(" "), isComposing: true }, 200)).toBeUndefined();
+    expect(leader.press(key("y"), 300)).toBeUndefined();
   });
 });

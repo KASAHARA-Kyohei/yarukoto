@@ -15,6 +15,7 @@ import {
   resolveLoadedTreeState,
 } from "./yarukotoNodeState";
 import { usePendingUndoDeleteExpiry } from "./usePendingUndoDeleteExpiry";
+import { useTreeClipboard } from "./useTreeClipboard";
 import { useYarukotoNodeMutations } from "./useYarukotoNodeMutations";
 
 export function useYarukotoNodes() {
@@ -149,6 +150,14 @@ export function useYarukotoNodes() {
     }
   }, []);
 
+  const { handleTreeClipboard, treeClipboardNotice } = useTreeClipboard({
+    nodes,
+    selectedNode,
+    runAction,
+    loadNodes,
+    setExpandedIds,
+  });
+
   const moveActiveRootUp = useCallback(async () => {
     if (!activeRootId) {
       return;
@@ -220,6 +229,8 @@ export function useYarukotoNodes() {
     deleteSelected,
     error,
     expandedIds,
+    handleTreeClipboard,
+    treeClipboardNotice,
     indentSelected,
     importTree,
     isLoading,

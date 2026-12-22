@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDaysToDateKey,
   addMonthsToDateKey,
+  getInitialCalendarCursor,
   getInitialDateKey,
   parseDateInput,
 } from "./dateEditing";
@@ -37,6 +38,30 @@ describe("parseDateInput", () => {
 });
 
 describe("date cursor helpers", () => {
+  it("opens each populated field on its own date", () => {
+    const dates = { startDate: "2026-12-30", dueDate: "2027-01-05" };
+    expect(getInitialCalendarCursor("startDate", dates)).toBe(dates.startDate);
+    expect(getInitialCalendarCursor("dueDate", dates)).toBe(dates.dueDate);
+  });
+
+  it("opens an empty due date on the start date even in a different month", () => {
+    const dates = { startDate: "2027-01-05", dueDate: null };
+    expect(getInitialCalendarCursor("dueDate", dates, new Date(2026, 11, 21)))
+      .toBe("2027-01-05");
+  });
+
+  it("uses today if neither date has been set", () => {
+    const dates = { startDate: null, dueDate: null };
+    expect(getInitialCalendarCursor("dueDate", dates, new Date(2026, 11, 21)))
+      .toBe("2026-12-21");
+  });
+
+  it("does not use the due date to initialize the start date", () => {
+    const dates = { startDate: null, dueDate: "2027-01-05" };
+    expect(getInitialCalendarCursor("startDate", dates, new Date(2026, 11, 21)))
+      .toBe("2026-12-21");
+  });
+
   it("initializes from existing date or today fallback", () => {
     expect(getInitialDateKey("2026-05-30")).toBe("2026-05-30");
     expect(getInitialDateKey(null, new Date(2026, 4, 30))).toBe("2026-05-30");

@@ -3,6 +3,7 @@ import { useLanguage } from "@/app/LanguageProvider";
 import {
   addDaysToDateKey,
   addMonthsToDateKey,
+  getInitialCalendarCursor,
   getInitialDateKey,
   parseDateInput,
 } from "@/app/dateEditing";
@@ -66,9 +67,9 @@ export function useDateEditingState({
       setDateEditMode("calendar");
       setDateDraftValue(currentValue ?? "");
       setDateInputError(null);
-      setCalendarCursorDate(getInitialDateKey(currentValue));
+      setCalendarCursorDate(getInitialCalendarCursor(field, selectedNode));
     },
-    [getDateFieldValue],
+    [getDateFieldValue, selectedNode],
   );
 
   const closeDatePicker = useCallback(() => {

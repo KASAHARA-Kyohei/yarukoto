@@ -1,12 +1,21 @@
 import { addDays, parseDateKey, toDateKey } from "@/utils/date";
 import { DEFAULT_LANGUAGE, type Language } from "./language";
 import { messages } from "./messages";
+import type { DateField } from "./types";
 
 export function getInitialDateKey(
   value: string | null,
   baseDate: Date = new Date(),
 ) {
   return value ?? toDateKey(baseDate);
+}
+
+export function getInitialCalendarCursor(
+  field: DateField,
+  dates: Record<DateField, string | null> | null,
+  baseDate: Date = new Date(),
+) {
+  return getInitialDateKey(dates?.[field] ?? dates?.startDate ?? null, baseDate);
 }
 
 export function addDaysToDateKey(dateKey: string, amount: number) {

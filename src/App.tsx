@@ -14,6 +14,8 @@ import { ReportView } from "./components/ReportView";
 import { ShortcutHelp } from "./components/ShortcutHelp";
 import { buildKanbanModel, findKanbanCard } from "./domain/nodes/kanban";
 import { buildTaskProgressMap } from "./domain/nodes/progress";
+import { getVisibleTree } from "./domain/nodes/tree";
+import { filterTreeNodes, type TreeFilters } from "./domain/nodes/treeFilters";
 import { Toolbar } from "./components/Toolbar";
 import { TreeView } from "./components/TreeView";
 import type {
@@ -39,6 +41,9 @@ function App() {
   const [activePane, setActivePane] = useState<ActivePane>("center");
   const [isProjectsPaneVisible, setIsProjectsPaneVisible] = useState(true);
   const [centerView, setCenterView] = useState<CenterView>("tree");
+  const pastedRow = useRef<string | null>(null);
+  const [treeFilters, setTreeFilters] = useState<TreeFilters>({});
+  const [collapsedFilterIds, setCollapsedFilterIds] = useState(new Set<string>());
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false);
   const [isFocusHintOpen, setIsFocusHintOpen] = useState(false);
@@ -79,6 +84,8 @@ function App() {
     deleteSelected,
     error,
     expandedIds,
+    handleTreeClipboard,
+    treeClipboardNotice,
     indentSelected,
     importTree,
     isLoading,
@@ -123,6 +130,90 @@ function App() {
     () => buildTaskProgressMap(scopedNodes),
     [scopedNodes],
   );
+  const filteredNodes = useMemo(
+    () =>
+      Object.values(treeFilters).some((value) => value !== undefined)
+        ? filterTreeNodes(scopedNodes, treeFilters, taskProgressById)
+        : null,
+    [scopedNodes, taskProgressById, treeFilters],
+  );
+  const treeExpandedIds = useMemo(() => {
+    if (!filteredNodes) return expandedIds;
+    return new Set(
+      filteredNodes.filter(({ id }) => !collapsedFilterIds.has(id)).map(({ id }) => id),
+    );
+  }, [collapsedFilterIds, expandedIds, filteredNodes]);
+  const treeVisibleNodes = useMemo(
+    () =>
+      filteredNodes
+        ? getVisibleTree(filteredNodes, activeRootId, treeExpandedIds)
+        : visibleNodes,
+    [activeRootId, filteredNodes, treeExpandedIds, visibleNodes],
+  );
+
+  const updateTreeFilters = (filters: TreeFilters) => {
+    setTreeFilters(filters);
+    setCollapsedFilterIds(new Set());
+  };
+
+  const toggleTreeExpanded = useCallback((nodeId: string) => {
+    if (!filteredNodes) {
+      toggleExpanded(nodeId);
+      return;
+    }
+    setCollapsedFilterIds((current) => {
+      const next = new Set(current);
+      if (!next.delete(nodeId)) next.add(nodeId);
+      return next;
+    });
+  }, [filteredNodes, toggleExpanded]);
+
+  const collapseTree = useCallback(() => {
+    if (!filteredNodes) {
+      collapseCurrentTree();
+      return;
+    }
+    setCollapsedFilterIds(
+      new Set(filteredNodes.filter(({ parentId }) => parentId !== null).map(({ id }) => id)),
+    );
+    selectNode(treeVisibleNodes[0]?.node.id ?? null);
+  }, [collapseCurrentTree, filteredNodes, selectNode, treeVisibleNodes]);
+
+  useEffect(() => {
+    if (centerView !== "tree" || isDetailDialogOpen || isMutating) return;
+    const revealPaste = selectedId !== null && selectedId === pastedRow.current;
+    pastedRow.current = null;
+    if (filteredNodes && !treeVisibleNodes.some(({ node }) => node.id === selectedId)) {
+      if (revealPaste) {
+        const parentId = selectedNode?.parentId;
+        if (parentId && collapsedFilterIds.has(parentId) &&
+            filteredNodes.some((node) => node.id === selectedId)) {
+          toggleTreeExpanded(parentId);
+        } else {
+          setTreeFilters({});
+          setCollapsedFilterIds(new Set());
+        }
+        return;
+      }
+      const nextId = treeVisibleNodes[0]?.node.id ?? null;
+      if (nextId !== selectedId) selectNode(nextId);
+    } else if (!filteredNodes && selectedId === null && activeRootId) {
+      selectNode(activeRootId);
+    }
+  }, [
+    activeRootId,
+    centerView,
+    collapsedFilterIds,
+    filteredNodes,
+    isDetailDialogOpen,
+    isMutating,
+    selectNode,
+    selectedId,
+    selectedNode,
+    toggleTreeExpanded,
+    treeVisibleNodes,
+  ]);
+
   const kanbanModel = useMemo(
     () => buildKanbanModel(scopedNodes, language),
     [language, scopedNodes],
@@ -313,7 +404,7 @@ function App() {
     activePane,
     centerView,
     changeNodeStatus,
-    collapseCurrentTree,
+    collapseCurrentTree: collapseTree,
     cancelDateTextEdit,
     clearActiveDate,
     closeDatePicker,
@@ -332,7 +423,7 @@ function App() {
     createSiblingBelow: handleCreateSiblingBelow,
     deleteSelected,
     detailFieldRefs,
-    expandedIds,
+    expandedIds: treeExpandedIds,
     indentSelected,
     isDetailDialogOpen,
     isDatePickerOpen: dateEditMode === "calendar",
@@ -353,7 +444,7 @@ function App() {
     moveOpenDetailSelect,
     moveSelectedDown,
     moveSelectedUp,
-    nodes,
+    nodes: filteredNodes ?? nodes,
     openDatePicker,
     openDateTextEdit,
     openDetailSelect,
@@ -361,6 +452,10 @@ function App() {
     onCloseDetailDialog: () => setIsDetailDialogOpen(false),
     onCloseShortcutHelp: () => setIsShortcutHelpOpen(false),
     onOpenDetailDialog: () => openDetailEditor(selectedNode),
+    onTreeClipboard: async (command) => {
+      const pastedId = await handleTreeClipboard(command);
+      if (pastedId) pastedRow.current = pastedId;
+    },
     onCopyLlmReview: copyReview,
     onExportToFile: exportToFile,
     onOpenFocusHint: () => setIsFocusHintOpen(true),
@@ -380,8 +475,8 @@ function App() {
     setActivePane,
     selectedId,
     selectedNode,
-    toggleExpanded,
-    visibleNodes,
+    toggleExpanded: toggleTreeExpanded,
+    visibleNodes: treeVisibleNodes,
   });
 
   if (isLoading) {
@@ -450,7 +545,7 @@ function App() {
               onAddChild={() => void handleCreateChild()}
               onAddSiblingAbove={() => void handleCreateSiblingAbove()}
               onAddSiblingBelow={() => void handleCreateSiblingBelow()}
-              onCollapseTree={collapseCurrentTree}
+              onCollapseTree={collapseTree}
               onDelete={() => void deleteSelected()}
               onIndent={() => void indentSelected()}
               onExportToFile={() => void exportToFile()}
@@ -465,13 +560,16 @@ function App() {
             />
             <TreeView
               editDisabled={isMutating}
-              expandedIds={expandedIds}
+              expandedIds={treeExpandedIds}
+              filters={treeFilters}
+              isFiltered={filteredNodes !== null}
               selectedId={selectedId}
               taskProgressById={taskProgressById}
-              visibleNodes={visibleNodes}
+              visibleNodes={treeVisibleNodes}
               onEditNode={handleEditNode}
+              onChangeFilters={updateTreeFilters}
               onSelectNode={selectNode}
-              onToggleExpanded={toggleExpanded}
+              onToggleExpanded={toggleTreeExpanded}
             />
           </>
         ) : (
@@ -513,6 +611,8 @@ function App() {
             <span className="text-destructive">
               {t.actionFailed(actionError)}
             </span>
+          ) : treeClipboardNotice ? (
+            <span role="status">{treeClipboardNotice}</span>
           ) : llmExchangeNotice ? (
             <span
               className={

@@ -98,8 +98,10 @@ export function useYarukotoNodes() {
   }, [loadNodes]);
 
   const selectNode = useCallback(
-    (nodeId: string) => {
+    (nodeId: string | null) => {
       setSelectedId(nodeId);
+      if (nodeId === null) return;
+
       const rootId = findRootId(nodes, nodeId);
       if (rootId) {
         setActiveRootId(rootId);

@@ -10,6 +10,7 @@ import { TreePeriodCell, TreePeriodHeader } from "./TreePeriod";
 import { TreeProgressLine } from "./TreeProgressLine";
 import { TaskProgressInline } from "./TaskProgress";
 import { NodeEditButton } from "./NodeEditButton";
+import { TreeFilterHeader } from "./TreeFilterHeader";
 import {
   getNodeDisplayTitle,
   nodeTitleClass,
@@ -30,7 +31,8 @@ import {
   getTodayLineStyle,
   isInvalidDateRange,
 } from "@/domain/nodes/period";
-import type { FlatTreeNode } from "@/domain/nodes/types";
+import { TREE_PROGRESS_FILTERS, type TreeFilters } from "@/domain/nodes/treeFilters";
+import { NODE_PRIORITIES, NODE_STATUSES, NODE_TYPES, type FlatTreeNode } from "@/domain/nodes/types";
 import { Badge } from "@/components/ui/badge";
 import { ShortcutTooltip } from "@/components/ui/shortcut-tooltip";
 import { cn } from "@/lib/utils";
@@ -97,6 +99,9 @@ function IndentGuides({
 export function TreeView({
   editDisabled,
   expandedIds,
+  filters,
+  isFiltered,
+  onChangeFilters,
   onEditNode,
   onSelectNode,
   onToggleExpanded,
@@ -106,6 +111,9 @@ export function TreeView({
 }: {
   editDisabled: boolean;
   expandedIds: Set<string>;
+  filters: TreeFilters;
+  isFiltered: boolean;
+  onChangeFilters: (filters: TreeFilters) => void;
   onEditNode: (nodeId: string) => void;
   onSelectNode: (nodeId: string) => void;
   onToggleExpanded: (nodeId: string) => void;
@@ -114,6 +122,12 @@ export function TreeView({
   visibleNodes: FlatTreeNode[];
 }) {
   const { language, t } = useLanguage();
+  const progressFilterLabels = {
+    zero: "0%",
+    partial: "1–99%",
+    complete: "100%",
+    none: t.treeFilterNoProgress,
+  };
   const todayKey = toDateKey(new Date());
   const periodRanges = useMemo(
     () => [
@@ -200,7 +214,7 @@ export function TreeView({
 
   return (
     <div className="flex-1 overflow-auto px-2 py-3" ref={scrollContainerRef}>
-      {visibleNodes.length === 0 ? (
+      {!isFiltered && visibleNodes.length === 0 ? (
         <div className="p-8 text-center text-sm text-muted-foreground">
           {t.treeEmpty}
         </div>
@@ -210,11 +224,47 @@ export function TreeView({
             className="mb-2 grid items-end gap-y-1 text-[11px] font-medium uppercase text-muted-foreground/90"
             style={{ gridTemplateColumns: treeColumns }}
           >
-            <div className="pl-4">Title</div>
-            <div>Type</div>
-            <div>Status</div>
-            <div>Priority</div>
-            <div>Progress</div>
+            <div className="flex items-center gap-3 pl-4">
+              Title
+              {isFiltered ? (
+                <button
+                  className="rounded px-1 py-0.5 font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => onChangeFilters({})}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === "Tab") event.stopPropagation();
+                  }}
+                  type="button"
+                >
+                  {t.treeFilterClear}
+                </button>
+              ) : null}
+            </div>
+            <TreeFilterHeader
+              label="Type"
+              options={NODE_TYPES}
+              value={filters.type}
+              onChange={(type) => onChangeFilters({ ...filters, type })}
+            />
+            <TreeFilterHeader
+              label="Status"
+              options={NODE_STATUSES}
+              value={filters.status}
+              onChange={(status) => onChangeFilters({ ...filters, status })}
+            />
+            <TreeFilterHeader
+              getOptionLabel={priorityLabel}
+              label="Priority"
+              options={NODE_PRIORITIES}
+              value={filters.priority}
+              onChange={(priority) => onChangeFilters({ ...filters, priority })}
+            />
+            <TreeFilterHeader
+              getOptionLabel={(option) => progressFilterLabels[option]}
+              label="Progress"
+              options={TREE_PROGRESS_FILTERS}
+              value={filters.progress}
+              onChange={(progress) => onChangeFilters({ ...filters, progress })}
+            />
             <TreePeriodHeader
               markers={markers}
               timelineBounds={timelineBounds}
@@ -222,6 +272,11 @@ export function TreeView({
               todayLineStyle={todayLineStyle}
             />
           </div>
+          {visibleNodes.length === 0 ? (
+            <div className="p-8 text-sm text-muted-foreground" role="status">
+              {t.treeFilterEmpty}
+            </div>
+          ) : null}
           <div className="relative flow-root">
             {visibleNodes.map(
               ({

@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import { DELETE_UNDO_MS } from "@/app/shortcutKeys";
 import type { PendingUndoDelete, SaveStatus } from "@/app/types";
 import { getDeleteSelectionFallback } from "@/domain/nodes/nodeSelection";
 import { createDeleteUndoSnapshot } from "@/domain/nodes/undo";
@@ -13,8 +14,6 @@ import type {
   UpdateNodeInput,
   YarukotoNode,
 } from "@/domain/nodes/types";
-
-const DELETE_UNDO_MS = 8_000;
 
 type RunNodeAction = <T>(action: () => Promise<T>) => Promise<T | null>;
 

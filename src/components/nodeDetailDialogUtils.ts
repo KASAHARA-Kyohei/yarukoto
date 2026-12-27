@@ -1,3 +1,4 @@
+import { matchShortcut } from "@/app/shortcutKeys";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { SaveStatus } from "@/app/types";
 
@@ -28,7 +29,7 @@ export function blurEditableOnEscape(event: Event) {
 export function blurEditableOnEnter(
   event: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
 ) {
-  if (event.key !== "Enter") {
+  if (!matchShortcut("memo", event.key)) {
     return;
   }
   event.preventDefault();

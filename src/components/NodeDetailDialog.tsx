@@ -1,3 +1,5 @@
+import { matchShortcut } from "@/app/shortcutKeys";
+import { handleDetailSelectShortcut } from "@/hooks/keyboardShortcutHandlers";
 import { useLanguage } from "@/app/LanguageProvider";
 import {
   useEffect,
@@ -150,7 +152,7 @@ export function NodeDetailDialog({
   const handleTitleEnter = (
     event: ReactKeyboardEvent<HTMLInputElement>,
   ) => {
-    if (event.key !== "Enter") {
+    if (!matchShortcut("title", event.key)) {
       return;
     }
     event.preventDefault();
@@ -192,30 +194,17 @@ export function NodeDetailDialog({
   const handleSelectContentKeyDown = (
     event: ReactKeyboardEvent<HTMLDivElement>,
   ) => {
-    switch (event.key) {
-      case "j":
-      case "ArrowDown":
+    handleDetailSelectShortcut({
+      key: event.key,
+      run: (action) => {
         event.preventDefault();
         event.stopPropagation();
-        onMoveOpenDetailSelect(1);
-        break;
-      case "k":
-      case "ArrowUp":
-        event.preventDefault();
-        event.stopPropagation();
-        onMoveOpenDetailSelect(-1);
-        break;
-      case "Enter":
-        event.preventDefault();
-        event.stopPropagation();
-        onCommitOpenDetailSelect();
-        break;
-      case "Escape":
-        event.preventDefault();
-        event.stopPropagation();
-        onCloseDetailSelect();
-        break;
-    }
+        void action();
+      },
+      moveOpenDetailSelect: onMoveOpenDetailSelect,
+      commitOpenDetailSelect: onCommitOpenDetailSelect,
+      closeDetailSelect: onCloseDetailSelect,
+    });
   };
 
   return (

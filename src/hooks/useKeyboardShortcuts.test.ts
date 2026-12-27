@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { getVisibleTree } from "@/domain/nodes/tree";
 import type { YarukotoNode } from "@/domain/nodes/types";
 import {
-  createTreeLeader,
+  createTreeSequence,
   getNextCenterView,
   getNextDetailField,
   getNextRootId,
@@ -10,7 +10,6 @@ import {
   isEditableTagName,
 } from "./useKeyboardShortcuts";
 import {
-  getTreeJumpTarget,
   handleCalendarViewShortcut,
   handleDatePickerShortcut,
   handleDetailDialogShortcut,
@@ -36,33 +35,6 @@ function rootNode(id: string, sortOrder = 0): YarukotoNode {
     updatedAt: "2026-01-01T00:00:00.000Z",
   };
 }
-
-describe("getTreeJumpTarget", () => {
-  const rows = getVisibleTree(
-    [
-      rootNode("root"),
-      { ...rootNode("last"), parentId: "root" },
-      { ...rootNode("hidden"), parentId: "last" },
-    ],
-    "root",
-    new Set(["root"]),
-  );
-
-  it("requires two consecutive g presses within the shortcut timeout", () => {
-    expect(getTreeJumpTarget("g", null, 1000, rows)).toBeUndefined();
-    expect(getTreeJumpTarget("g", 1000, 1100, rows)).toBe("root");
-    expect(getTreeJumpTarget("g", 1000, 1650, rows)).toBeUndefined();
-  });
-
-  it("jumps to the last visible row with G, skipping collapsed children", () => {
-    expect(getTreeJumpTarget("G", null, 1000, rows)).toBe("last");
-  });
-
-  it("ignores jumps in an empty tree", () => {
-    expect(getTreeJumpTarget("G", null, 1000, [])).toBeUndefined();
-    expect(getTreeJumpTarget("g", 1000, 1100, [])).toBeUndefined();
-  });
-});
 
 describe("isEditableTagName", () => {
   it("treats form fields as editable targets", () => {
@@ -387,356 +359,121 @@ describe("isEditableTagName", () => {
     expect(moveKanbanStatus).toHaveBeenCalledWith(direction);
   });
 
-  it("keeps dd as a two-step tree delete shortcut", () => {
-    const run = vi.fn((action: () => void) => action());
-    const deleteSelected = vi.fn();
-
-    handleTreeViewShortcut({
-      key: "d",
-      run,
-      collapseCurrentTree: vi.fn(),
-      createChild: vi.fn(),
-      createSiblingAbove: vi.fn(),
-      createSiblingBelow: vi.fn(),
-      deleteSelected,
-      handleH: vi.fn(),
-      handleL: vi.fn(),
-      indentSelected: vi.fn(),
-      moveSelectedDown: vi.fn(),
-      moveSelectedUp: vi.fn(),
-      moveSelection: vi.fn(),
-      onCopyLlmReview: vi.fn(),
-      onExportToFile: vi.fn(),
-      onCloseDetailDialog: vi.fn(),
-      onOpenDetailDialog: vi.fn(),
-      onImportFromFile: vi.fn(),
-      onOpenLlmImport: vi.fn(),
-      outdentSelected: vi.fn(),
-      consumeCollapseKey: () => false,
-      registerDeleteKey: () => false,
-      registerCollapseKey: vi.fn(),
-    });
-    handleTreeViewShortcut({
-      key: "d",
-      run,
-      collapseCurrentTree: vi.fn(),
-      createChild: vi.fn(),
-      createSiblingAbove: vi.fn(),
-      createSiblingBelow: vi.fn(),
-      deleteSelected,
-      handleH: vi.fn(),
-      handleL: vi.fn(),
-      indentSelected: vi.fn(),
-      moveSelectedDown: vi.fn(),
-      moveSelectedUp: vi.fn(),
-      moveSelection: vi.fn(),
-      onCopyLlmReview: vi.fn(),
-      onExportToFile: vi.fn(),
-      onCloseDetailDialog: vi.fn(),
-      onOpenDetailDialog: vi.fn(),
-      onImportFromFile: vi.fn(),
-      onOpenLlmImport: vi.fn(),
-      outdentSelected: vi.fn(),
-      consumeCollapseKey: () => false,
-      registerDeleteKey: () => true,
-      registerCollapseKey: vi.fn(),
-    });
-
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(deleteSelected).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ["ArrowDown", 1],
-    ["ArrowUp", -1],
-  ] as const)("routes tree %s to selection movement", (key, direction) => {
-    const run = vi.fn((action: () => void) => action());
-    const moveSelection = vi.fn();
-
-    handleTreeViewShortcut({
-      key,
-      run,
-      collapseCurrentTree: vi.fn(),
-      createChild: vi.fn(),
-      createSiblingAbove: vi.fn(),
-      createSiblingBelow: vi.fn(),
-      deleteSelected: vi.fn(),
-      handleH: vi.fn(),
-      handleL: vi.fn(),
-      indentSelected: vi.fn(),
-      moveSelectedDown: vi.fn(),
-      moveSelectedUp: vi.fn(),
-      moveSelection,
-      onCopyLlmReview: vi.fn(),
-      onExportToFile: vi.fn(),
-      onCloseDetailDialog: vi.fn(),
-      onOpenDetailDialog: vi.fn(),
-      onImportFromFile: vi.fn(),
-      onOpenLlmImport: vi.fn(),
-      outdentSelected: vi.fn(),
-      consumeCollapseKey: () => false,
-      registerDeleteKey: () => false,
-      registerCollapseKey: vi.fn(),
-    });
-
-    expect(moveSelection).toHaveBeenCalledWith(direction);
-  });
-
-  it.each([
-    ["ArrowLeft", "handleH"],
-    ["ArrowRight", "handleL"],
-  ] as const)("routes tree %s to horizontal navigation", (key, handlerName) => {
-    const run = vi.fn((action: () => void) => action());
-    const handleH = vi.fn();
-    const handleL = vi.fn();
-
-    handleTreeViewShortcut({
-      key,
-      run,
-      collapseCurrentTree: vi.fn(),
-      createChild: vi.fn(),
-      createSiblingAbove: vi.fn(),
-      createSiblingBelow: vi.fn(),
-      deleteSelected: vi.fn(),
-      handleH,
-      handleL,
-      indentSelected: vi.fn(),
-      moveSelectedDown: vi.fn(),
-      moveSelectedUp: vi.fn(),
-      moveSelection: vi.fn(),
-      onCopyLlmReview: vi.fn(),
-      onExportToFile: vi.fn(),
-      onCloseDetailDialog: vi.fn(),
-      onOpenDetailDialog: vi.fn(),
-      onImportFromFile: vi.fn(),
-      onOpenLlmImport: vi.fn(),
-      outdentSelected: vi.fn(),
-      consumeCollapseKey: () => false,
-      registerDeleteKey: () => false,
-      registerCollapseKey: vi.fn(),
-    });
-
-    expect(handlerName === "handleH" ? handleH : handleL).toHaveBeenCalledTimes(1);
-  });
-
-  it("registers z as the collapse prefix without executing an action", () => {
-    const run = vi.fn((action: () => void) => action());
-    const registerCollapseKey = vi.fn();
-
-    handleTreeViewShortcut({
-      key: "z",
-      run,
-      collapseCurrentTree: vi.fn(),
-      createChild: vi.fn(),
-      createSiblingAbove: vi.fn(),
-      createSiblingBelow: vi.fn(),
-      deleteSelected: vi.fn(),
-      handleH: vi.fn(),
-      handleL: vi.fn(),
-      indentSelected: vi.fn(),
-      moveSelectedDown: vi.fn(),
-      moveSelectedUp: vi.fn(),
-      moveSelection: vi.fn(),
-      onCopyLlmReview: vi.fn(),
-      onExportToFile: vi.fn(),
-      onCloseDetailDialog: vi.fn(),
-      onOpenDetailDialog: vi.fn(),
-      onImportFromFile: vi.fn(),
-      onOpenLlmImport: vi.fn(),
-      outdentSelected: vi.fn(),
-      consumeCollapseKey: () => false,
-      registerDeleteKey: () => false,
-      registerCollapseKey,
-    });
-
-    expect(run).not.toHaveBeenCalled();
-    expect(registerCollapseKey).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps plain a routed to createChild", () => {
-    const run = vi.fn((action: () => void) => action());
-    const createChild = vi.fn();
-
-    handleTreeViewShortcut({
-      key: "a",
-      run,
-      collapseCurrentTree: vi.fn(),
-      createChild,
-      createSiblingAbove: vi.fn(),
-      createSiblingBelow: vi.fn(),
-      deleteSelected: vi.fn(),
-      handleH: vi.fn(),
-      handleL: vi.fn(),
-      indentSelected: vi.fn(),
-      moveSelectedDown: vi.fn(),
-      moveSelectedUp: vi.fn(),
-      moveSelection: vi.fn(),
-      onCopyLlmReview: vi.fn(),
-      onExportToFile: vi.fn(),
-      onCloseDetailDialog: vi.fn(),
-      onOpenDetailDialog: vi.fn(),
-      onImportFromFile: vi.fn(),
-      onOpenLlmImport: vi.fn(),
-      outdentSelected: vi.fn(),
-      consumeCollapseKey: () => false,
-      registerDeleteKey: () => false,
-      registerCollapseKey: vi.fn(),
-    });
-
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(createChild).toHaveBeenCalledTimes(1);
-  });
-
-  it("routes tree za to collapseCurrentTree", () => {
-    const run = vi.fn((action: () => void) => action());
-    const collapseCurrentTree = vi.fn();
-
-    handleTreeViewShortcut({
-      key: "a",
-      run,
-      collapseCurrentTree,
-      createChild: vi.fn(),
-      createSiblingAbove: vi.fn(),
-      createSiblingBelow: vi.fn(),
-      deleteSelected: vi.fn(),
-      handleH: vi.fn(),
-      handleL: vi.fn(),
-      indentSelected: vi.fn(),
-      moveSelectedDown: vi.fn(),
-      moveSelectedUp: vi.fn(),
-      moveSelection: vi.fn(),
-      onCopyLlmReview: vi.fn(),
-      onExportToFile: vi.fn(),
-      onCloseDetailDialog: vi.fn(),
-      onOpenDetailDialog: vi.fn(),
-      onImportFromFile: vi.fn(),
-      onOpenLlmImport: vi.fn(),
-      outdentSelected: vi.fn(),
-      consumeCollapseKey: () => true,
-      registerDeleteKey: () => false,
-      registerCollapseKey: vi.fn(),
-    });
-
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(collapseCurrentTree).toHaveBeenCalledTimes(1);
-  });
-
-  it("routes tree O to createSiblingAbove", () => {
-    const run = vi.fn((action: () => void) => action());
-    const createSiblingAbove = vi.fn();
-
-    handleTreeViewShortcut({
-      key: "O",
-      run,
-      collapseCurrentTree: vi.fn(),
-      createChild: vi.fn(),
-      createSiblingAbove,
-      createSiblingBelow: vi.fn(),
-      deleteSelected: vi.fn(),
-      handleH: vi.fn(),
-      handleL: vi.fn(),
-      indentSelected: vi.fn(),
-      moveSelectedDown: vi.fn(),
-      moveSelectedUp: vi.fn(),
-      moveSelection: vi.fn(),
-      onCopyLlmReview: vi.fn(),
-      onExportToFile: vi.fn(),
-      onCloseDetailDialog: vi.fn(),
-      onOpenDetailDialog: vi.fn(),
-      onImportFromFile: vi.fn(),
-      onOpenLlmImport: vi.fn(),
-      outdentSelected: vi.fn(),
-      consumeCollapseKey: () => false,
-      registerDeleteKey: () => false,
-      registerCollapseKey: vi.fn(),
-    });
-
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(createSiblingAbove).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ["y", "copy"],
-    ["p", "import"],
-    ["Y", "file-export"],
-    ["P", "file-import"],
-  ])("routes %s to the exchange action", (key) => {
-    const run = vi.fn((action: () => void) => action());
-    const createSiblingAbove = vi.fn();
-    const onCopyLlmReview = vi.fn();
-    const onExportToFile = vi.fn();
-    const onImportFromFile = vi.fn();
-    const onOpenLlmImport = vi.fn();
-
-    handleTreeViewShortcut({
-      key,
-      run,
-      collapseCurrentTree: vi.fn(),
-      createChild: vi.fn(),
-      createSiblingAbove,
-      createSiblingBelow: vi.fn(),
-      deleteSelected: vi.fn(),
-      handleH: vi.fn(),
-      handleL: vi.fn(),
-      indentSelected: vi.fn(),
-      moveSelectedDown: vi.fn(),
-      moveSelectedUp: vi.fn(),
-      moveSelection: vi.fn(),
-      onCopyLlmReview,
-      onExportToFile,
-      onCloseDetailDialog: vi.fn(),
-      onOpenDetailDialog: vi.fn(),
-      onImportFromFile,
-      onOpenLlmImport,
-      outdentSelected: vi.fn(),
-      consumeCollapseKey: () => false,
-      registerDeleteKey: () => false,
-      registerCollapseKey: vi.fn(),
-    });
-
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(onCopyLlmReview).toHaveBeenCalledTimes(key === "y" ? 1 : 0);
-    expect(onExportToFile).toHaveBeenCalledTimes(key === "Y" ? 1 : 0);
-    expect(onImportFromFile).toHaveBeenCalledTimes(key === "P" ? 1 : 0);
-    expect(onOpenLlmImport).toHaveBeenCalledTimes(key === "p" ? 1 : 0);
-    expect(createSiblingAbove).not.toHaveBeenCalled();
-  });
 });
 
-describe("tree clipboard leader", () => {
-  const key = (key: string) => ({
-    key, repeat: false, ctrlKey: false, metaKey: false, altKey: false, isComposing: false,
+describe("tree keyboard commands", () => {
+  const rows = getVisibleTree(
+    [
+      rootNode("root"),
+      { ...rootNode("last"), parentId: "root" },
+      { ...rootNode("hidden"), parentId: "last" },
+    ],
+    "root",
+    new Set(["root"]),
+  );
+
+  function setup(visibleNodes = rows) {
+    const sequence = createTreeSequence();
+    const handlers = {
+      run: vi.fn((action: () => void) => action()),
+      visibleNodes,
+      selectNode: vi.fn(),
+      onTreeClipboard: vi.fn(),
+      collapseCurrentTree: vi.fn(),
+      createChild: vi.fn(),
+      createSiblingAbove: vi.fn(),
+      createSiblingBelow: vi.fn(),
+      deleteSelected: vi.fn(),
+      handleH: vi.fn(),
+      handleL: vi.fn(),
+      indentSelected: vi.fn(),
+      moveSelectedDown: vi.fn(),
+      moveSelectedUp: vi.fn(),
+      moveSelection: vi.fn(),
+      onCopyLlmReview: vi.fn(),
+      onExportToFile: vi.fn(),
+      onOpenDetailDialog: vi.fn(),
+      onImportFromFile: vi.fn(),
+      onOpenLlmImport: vi.fn(),
+      outdentSelected: vi.fn(),
+    };
+    function press(input: string, now = 1000, repeat = false) {
+      const key = sequence.press(input, now, repeat);
+      if (key !== null) handleTreeViewShortcut({ key, ...handlers });
+    }
+    return { ...handlers, press, reset: sequence.reset };
+  }
+
+  it.each([
+    ["j", 1], ["ArrowDown", 1], ["k", -1], ["ArrowUp", -1],
+  ] as const)("moves by row with %s", (key, direction) => {
+    const tree = setup();
+    tree.press(key);
+    expect(tree.moveSelection).toHaveBeenCalledWith(direction);
   });
 
   it.each([
-    ["y", "copyBranch"], ["Y", "copyNode"],
-    ["p", "pasteBelow"], ["P", "pasteChild"],
-  ])("routes Space then %s once and keeps standalone keys available", (letter, command) => {
-    const leader = createTreeLeader();
-    expect(leader.press(key(letter), 10)).toBeUndefined();
-    expect(leader.press(key(" "), 100)).toBe("handled");
-    if (letter === letter.toUpperCase()) leader.press(key("Shift"), 200);
-    expect(leader.press(key(letter), 300)).toBe(command);
-    expect(leader.press({ ...key(letter), repeat: true }, 400)).toBe("handled");
-    expect(leader.press(key(letter), 500)).toBeUndefined();
+    ["h", "handleH"], ["ArrowLeft", "handleH"], ["l", "handleL"], ["ArrowRight", "handleL"],
+    ["a", "createChild"], ["o", "createSiblingBelow"], ["O", "createSiblingAbove"],
+    ["J", "moveSelectedDown"], ["K", "moveSelectedUp"],
+    [">", "indentSelected"], ["<", "outdentSelected"],
+    ["Enter", "onOpenDetailDialog"], ["i", "onOpenDetailDialog"],
+    ["y", "onCopyLlmReview"], ["Y", "onExportToFile"],
+    ["p", "onOpenLlmImport"], ["P", "onImportFromFile"],
+  ] as const)("routes %s to %s", (key, action) => {
+    const tree = setup();
+    tree.press(key);
+    expect(tree.run).toHaveBeenCalledTimes(1);
+    expect(tree[action]).toHaveBeenCalledTimes(1);
   });
 
-  it("cancels on escape, focus change, or timeout", () => {
-    const leader = createTreeLeader();
-    leader.press(key(" "), 0);
-    leader.press(key("Escape"), 100);
-    expect(leader.press(key("p"), 200)).toBeUndefined();
-    leader.press(key(" "), 300);
-    leader.reset();
-    expect(leader.press(key("y"), 400)).toBeUndefined();
-    leader.press(key(" "), 500);
-    expect(leader.press(key("P"), 2100)).toBeUndefined();
+  it.each([
+    ["dd", "deleteSelected"], ["za", "collapseCurrentTree"], ["gg", "selectNode"],
+  ] as const)("requires consecutive key presses for %s", (keys, action) => {
+    const tree = setup();
+    tree.press(keys[0]);
+    expect(tree.run).not.toHaveBeenCalled();
+    tree.press(keys[1], 1650);
+    expect(tree[action]).not.toHaveBeenCalled();
+    tree.reset();
+    tree.press(keys[0], 2000);
+    tree.press(keys[1], 2100);
+    expect(tree[action]).toHaveBeenCalledTimes(1);
+    if (keys === "gg") expect(tree.selectNode).toHaveBeenCalledWith("root");
   });
 
-  it("ignores modified spaces and composition", () => {
-    const leader = createTreeLeader();
-    expect(leader.press({ ...key(" "), ctrlKey: true }, 100)).toBeUndefined();
-    expect(leader.press({ ...key(" "), isComposing: true }, 200)).toBeUndefined();
-    expect(leader.press(key("y"), 300)).toBeUndefined();
+  it("jumps to the last visible row and ignores empty trees", () => {
+    const tree = setup();
+    tree.press("G");
+    expect(tree.selectNode).toHaveBeenCalledWith("last");
+    const empty = setup([]);
+    for (const key of "ggG") empty.press(key);
+    expect(empty.selectNode).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["y", "copyBranch"], ["Y", "copyNode"], ["p", "pasteBelow"], ["P", "pasteChild"],
+  ])("routes Space then %s without triggering AI or file operations", (key, command) => {
+    const tree = setup();
+    tree.press(" ");
+    if (key === key.toUpperCase()) tree.press("Shift");
+    tree.press(key, 2300);
+    tree.press(key, 2400, true);
+    expect(tree.onTreeClipboard).toHaveBeenCalledWith(command);
+    expect(tree.run).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels the leader on Esc, focus change, or timeout", () => {
+    const tree = setup();
+    tree.press(" ");
+    tree.press("Escape");
+    tree.press("p");
+    tree.press(" ");
+    tree.reset();
+    tree.press("p");
+    tree.press(" ");
+    tree.press("p", 2500);
+    expect(tree.onOpenLlmImport).toHaveBeenCalledTimes(3);
+    expect(tree.onTreeClipboard).not.toHaveBeenCalled();
   });
 });

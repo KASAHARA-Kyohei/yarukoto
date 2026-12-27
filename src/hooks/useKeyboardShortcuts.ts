@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useState, type RefObject } from "react";
 import {
   DETAIL_FIELDS,
   type ActivePane,
@@ -21,7 +21,7 @@ import {
   type YarukotoNode,
 } from "@/domain/nodes/types";
 import {
-  getTreeJumpTarget,
+  dispatchShortcut,
   handleCalendarViewShortcut,
   handleDatePickerShortcut,
   handleDateTextShortcut,
@@ -32,39 +32,35 @@ import {
   handleReportViewShortcut,
   handleTreeViewShortcut,
 } from "./keyboardShortcutHandlers";
+import {
+  LEADER, LEADER_MS, SEQUENCE_MS, matchShortcut, shortcuts, shortcutToken,
+} from "@/app/shortcutKeys";
 
-const leaderCommands = new Map<string, TreeClipboardCommand>([
-  ["y", "copyBranch"],
-  ["Y", "copyNode"],
-  ["p", "pasteBelow"],
-  ["P", "pasteChild"],
-]);
+const sequences = Object.values(shortcuts.tree)
+  .flatMap(({ keys }) => keys)
+  .filter((key) => key.length === 2);
 
-export function createTreeLeader() {
+export function createTreeSequence() {
+  let prefix = "";
   let deadline = 0;
   const reset = () => {
-    deadline = 0;
+    prefix = "";
   };
 
-  function press(
-    event: Pick<KeyboardEvent, "key" | "repeat" | "ctrlKey" | "metaKey" | "altKey" | "isComposing">,
-    now: number,
-  ) {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
-      reset();
-      return;
+  function press(key: string, now: number, repeat = false): string | null {
+    if (key === "Shift") return key;
+    const previous = now < deadline ? prefix : "";
+    if (repeat && (previous || sequences.some((pair) => pair[0] === key || pair === LEADER + key))) {
+      return null;
     }
-    if (event.key === "Shift") return;
-    if (event.key === " ") {
-      if (!event.repeat) deadline = now + 1500;
-      return "handled";
-    }
-    const command = leaderCommands.get(event.key);
-    const pending = now < deadline;
     reset();
-    // Holding the second key must never trigger the standalone AI/file command.
-    if (command && event.repeat) return "handled";
-    return pending ? command ?? "handled" : undefined;
+    if (previous && sequences.includes(previous + key)) return previous + key;
+    if (sequences.some((pair) => pair[0] === key)) {
+      prefix = key;
+      deadline = now + (key === LEADER ? LEADER_MS : SEQUENCE_MS);
+      return null;
+    }
+    return previous === LEADER ? null : key;
   }
 
   return { press, reset };
@@ -286,10 +282,7 @@ export function useKeyboardShortcuts({
   toggleExpanded: (nodeId: string) => void;
   visibleNodes: FlatTreeNode[];
 }) {
-  const [leader] = useState(createTreeLeader);
-  const lastGRef = useRef<number | null>(null);
-  const lastDRef = useRef(0);
-  const lastZRef = useRef(0);
+  const [sequence] = useState(createTreeSequence);
 
   const blurActiveDialogElement = useCallback(() => {
     const activeElement = document.activeElement;
@@ -433,29 +426,28 @@ export function useKeyboardShortcuts({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const previousG = lastGRef.current;
-      lastGRef.current = null;
+      const key = shortcutToken(event);
       if (isShortcutHelpOpen) {
-        leader.reset();
-        if (event.key === "Escape" || event.key === "?") {
+        sequence.reset();
+        if (matchShortcut("help", key) || matchShortcut("common", key) === "help") {
           event.preventDefault();
           onCloseShortcutHelp();
         }
         return;
       }
       if (isFocusHintOpen || isLlmImportOpen) {
-        leader.reset();
+        sequence.reset();
         return;
       }
       if (isEditableTarget(event.target)) {
-        leader.reset();
-        if (event.key === "Escape") {
+        sequence.reset();
+        if (matchShortcut("help", key)) {
           (event.target as HTMLElement).blur();
         }
         return;
       }
       if (isMutating) {
-        leader.reset();
+        sequence.reset();
         return;
       }
 
@@ -464,38 +456,27 @@ export function useKeyboardShortcuts({
         void action();
       };
 
-      if (activePane === "center" && centerView === "tree" && !isDetailDialogOpen) {
-        const command = leader.press(event, Date.now());
-        if (command) {
-          event.preventDefault();
-          lastDRef.current = 0;
-          lastZRef.current = 0;
-          if (command !== "handled") void onTreeClipboard(command);
-          return;
-        }
-      } else {
-        leader.reset();
-      }
-
-      if (event.ctrlKey && event.key === "t") {
-        run(cycleTheme);
+      if (!key || event.isComposing) {
+        sequence.reset();
         return;
       }
-      if (event.key === "?") {
-        run(onOpenShortcutHelp);
+      const treeActive = activePane === "center" && centerView === "tree" && !isDetailDialogOpen;
+      if (!treeActive) sequence.reset();
+      const treeKey = treeActive ? sequence.press(key, Date.now(), event.repeat) : key;
+      if (treeKey === null) {
+        event.preventDefault();
         return;
       }
-      if (event.key === "f") {
-        run(onOpenFocusHint);
-        return;
-      }
-      if (event.key === "u" && pendingUndoDelete) {
-        run(restorePendingDelete);
-        return;
-      }
+      if (!pendingUndoDelete && matchShortcut("common", key) === "undo") return;
+      if (dispatchShortcut("common", key, run, {
+        changeTheme: cycleTheme,
+        help: onOpenShortcutHelp,
+        hints: onOpenFocusHint,
+        undo: restorePendingDelete,
+      })) return;
       if (isDetailDialogOpen && isDateTextEditing) {
         handleDateTextShortcut({
-          key: event.key,
+          key,
           run,
           cancelDateTextEdit,
           commitDateTextEdit,
@@ -504,7 +485,7 @@ export function useKeyboardShortcuts({
       }
       if (isDetailDialogOpen && isDatePickerOpen) {
         handleDatePickerShortcut({
-          key: event.key,
+          key,
           run,
           closeDatePicker,
           commitCalendarDate,
@@ -516,7 +497,7 @@ export function useKeyboardShortcuts({
       }
       if (isDetailDialogOpen && openDetailSelectField) {
         handleDetailSelectShortcut({
-          key: event.key,
+          key,
           run,
           closeDetailSelect,
           commitOpenDetailSelect,
@@ -527,7 +508,7 @@ export function useKeyboardShortcuts({
       if (isDetailDialogOpen) {
         handleDetailDialogShortcut({
           activeDetailField,
-          key: event.key,
+          key,
           run,
           clearActiveDate,
           cyclePriorityValue,
@@ -543,44 +524,22 @@ export function useKeyboardShortcuts({
         });
         return;
       }
-      if (event.ctrlKey && !event.altKey && !event.metaKey && event.key === "b") {
-        event.preventDefault();
-        if (!event.repeat) {
-          onToggleProjectsPane();
-        }
-        return;
-      }
-      if (event.ctrlKey && event.key === "h") {
-        run(() => movePane(-1));
-        return;
-      }
-      if (event.ctrlKey && event.key === "l") {
-        run(() => movePane(1));
-        return;
-      }
-      if (event.ctrlKey && event.key === "Tab") {
-        run(() => moveCenterView(event.shiftKey ? -1 : 1));
-        return;
-      }
-      if (event.key === "Tab" && isProjectsPaneVisible) {
-        run(() => movePane(event.shiftKey ? -1 : 1));
-        return;
-      }
-      if (event.key === "R" && activePane !== "projects") {
-        run(createRootAndEdit);
-        return;
-      }
-
-      if (event.key !== "d") {
-        lastDRef.current = 0;
-      }
-      if (event.key !== "z" && event.key !== "a") {
-        lastZRef.current = 0;
-      }
+      if (dispatchShortcut("workspace", key, run, {
+        toggleProjectsPane: () => { if (!event.repeat) onToggleProjectsPane(); },
+        nextTab: () => moveCenterView(1),
+        previousTab: () => moveCenterView(-1),
+      })) return;
+      if (isProjectsPaneVisible && dispatchShortcut("panes", key, run, {
+        previous: () => movePane(-1),
+        next: () => movePane(1),
+      })) return;
+      if (activePane === "center" && dispatchShortcut("center", key, run, {
+        addRoot: createRootAndEdit,
+      })) return;
 
       if (activePane === "projects") {
         handleProjectsShortcut({
-          key: event.key,
+          key,
           run,
           createRootInProjects,
           moveActiveRootDown,
@@ -593,7 +552,7 @@ export function useKeyboardShortcuts({
 
       if (centerView === "calendar") {
         handleCalendarViewShortcut({
-          key: event.key,
+          key,
           run,
           moveCalendarMonth,
           onOpenDetailDialog,
@@ -604,7 +563,7 @@ export function useKeyboardShortcuts({
 
       if (centerView === "kanban") {
         handleKanbanViewShortcut({
-          key: event.key,
+          key,
           run,
           moveKanbanSelection,
           moveKanbanStatus,
@@ -615,29 +574,18 @@ export function useKeyboardShortcuts({
 
       if (centerView === "report") {
         handleReportViewShortcut({
-          key: event.key,
+          key,
           run,
           onOpenDetailDialog,
         });
         return;
       }
 
-      if (event.key === "g" || event.key === "G") {
-        if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.isComposing) {
-          return;
-        }
-        const now = Date.now();
-        const target = getTreeJumpTarget(event.key, previousG, now, visibleNodes);
-        if (target) {
-          run(() => selectNode(target));
-        } else if (event.key === "g") {
-          lastGRef.current = now;
-        }
-        return;
-      }
-
       handleTreeViewShortcut({
-        key: event.key,
+        key: treeKey,
+        visibleNodes,
+        selectNode,
+        onTreeClipboard,
         run,
         collapseCurrentTree,
         createChild,
@@ -652,39 +600,20 @@ export function useKeyboardShortcuts({
         moveSelection,
         onCopyLlmReview,
         onExportToFile,
-        onCloseDetailDialog,
         onOpenDetailDialog,
         onImportFromFile,
         onOpenLlmImport,
         outdentSelected,
-        consumeCollapseKey: () => {
-          const currentTime = Date.now();
-          const isCollapseKey = currentTime - lastZRef.current < 650;
-          lastZRef.current = 0;
-          return isCollapseKey;
-        },
-        registerDeleteKey: () => {
-          const currentTime = Date.now();
-          if (currentTime - lastDRef.current < 650) {
-            lastDRef.current = 0;
-            return true;
-          }
-          lastDRef.current = currentTime;
-          return false;
-        },
-        registerCollapseKey: () => {
-          lastZRef.current = Date.now();
-        },
       });
     };
 
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("blur", leader.reset);
-    window.addEventListener("pointerdown", leader.reset);
+    window.addEventListener("blur", sequence.reset);
+    window.addEventListener("pointerdown", sequence.reset);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("blur", leader.reset);
-      window.removeEventListener("pointerdown", leader.reset);
+      window.removeEventListener("blur", sequence.reset);
+      window.removeEventListener("pointerdown", sequence.reset);
     };
   }, [
     activeRootId,
@@ -725,7 +654,7 @@ export function useKeyboardShortcuts({
     isMutating,
     isProjectsPaneVisible,
     isShortcutHelpOpen,
-    leader,
+    sequence,
     moveCalendarCursorByDays,
     moveCalendarCursorByMonths,
     moveCalendarCursorToToday,

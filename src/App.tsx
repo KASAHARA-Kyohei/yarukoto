@@ -710,6 +710,7 @@ function App() {
       />
       {isShortcutHelpOpen ? (
         <ShortcutHelp
+          isProjectsPaneVisible={isProjectsPaneVisible}
           activePane={activePane}
           centerView={centerView}
           isDetailDialogOpen={isDetailDialogOpen}

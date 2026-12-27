@@ -6,10 +6,23 @@ import {
   isDetailSelectField,
   isDateField,
 } from "@/app/types";
+import { matchShortcut, shortcuts, type Scope } from "@/app/shortcutKeys";
+import type { TreeClipboardCommand } from "@/domain/nodes/treeClipboard";
 import type { FlatTreeNode } from "@/domain/nodes/types";
 
 type ShortcutAction = () => void | Promise<unknown>;
 export type RunShortcut = (action: ShortcutAction) => void;
+
+// Every binding in a scope must have a handler, including newly added ones.
+export function dispatchShortcut<S extends Scope>(
+  scope: S, key: string, run: RunShortcut,
+  actions: Record<keyof (typeof shortcuts)[S], ShortcutAction>,
+) {
+  const action = matchShortcut(scope, key);
+  if (action === undefined) return false;
+  run(actions[action]);
+  return true;
+}
 
 export function handleDateTextShortcut({
   key,
@@ -22,15 +35,9 @@ export function handleDateTextShortcut({
   commitDateTextEdit: () => void;
   cancelDateTextEdit: () => void;
 }) {
-  switch (key) {
-    case "Enter":
-      run(commitDateTextEdit);
-      break;
-    case "Escape":
-      run(cancelDateTextEdit);
-      break;
-  }
-  return true;
+  return dispatchShortcut("dateText", key, run, {
+    confirm: commitDateTextEdit, close: cancelDateTextEdit,
+  });
 }
 
 export function handleDatePickerShortcut({
@@ -50,40 +57,17 @@ export function handleDatePickerShortcut({
   moveCalendarCursorByMonths: (amount: number) => void;
   moveCalendarCursorToToday: () => void;
 }) {
-  switch (key) {
-    case "h":
-    case "ArrowLeft":
-      run(() => moveCalendarCursorByDays(-1));
-      break;
-    case "l":
-    case "ArrowRight":
-      run(() => moveCalendarCursorByDays(1));
-      break;
-    case "j":
-    case "ArrowDown":
-      run(() => moveCalendarCursorByDays(7));
-      break;
-    case "k":
-    case "ArrowUp":
-      run(() => moveCalendarCursorByDays(-7));
-      break;
-    case "H":
-      run(() => moveCalendarCursorByMonths(-1));
-      break;
-    case "L":
-      run(() => moveCalendarCursorByMonths(1));
-      break;
-    case "t":
-      run(moveCalendarCursorToToday);
-      break;
-    case "Enter":
-      run(commitCalendarDate);
-      break;
-    case "Escape":
-      run(closeDatePicker);
-      break;
-  }
-  return true;
+  return dispatchShortcut("datePicker", key, run, {
+    previousDay: () => moveCalendarCursorByDays(-1),
+    nextDay: () => moveCalendarCursorByDays(1),
+    nextWeek: () => moveCalendarCursorByDays(7),
+    previousWeek: () => moveCalendarCursorByDays(-7),
+    previousMonth: () => moveCalendarCursorByMonths(-1),
+    nextMonth: () => moveCalendarCursorByMonths(1),
+    today: moveCalendarCursorToToday,
+    confirm: commitCalendarDate,
+    close: closeDatePicker,
+  });
 }
 
 export function handleDetailSelectShortcut({
@@ -99,23 +83,12 @@ export function handleDetailSelectShortcut({
   commitOpenDetailSelect: () => void;
   moveOpenDetailSelect: (direction: 1 | -1) => void;
 }) {
-  switch (key) {
-    case "j":
-    case "ArrowDown":
-      run(() => moveOpenDetailSelect(1));
-      break;
-    case "k":
-    case "ArrowUp":
-      run(() => moveOpenDetailSelect(-1));
-      break;
-    case "Enter":
-      run(commitOpenDetailSelect);
-      break;
-    case "Escape":
-      run(closeDetailSelect);
-      break;
-  }
-  return true;
+  return dispatchShortcut("select", key, run, {
+    down: () => moveOpenDetailSelect(1),
+    up: () => moveOpenDetailSelect(-1),
+    confirm: commitOpenDetailSelect,
+    close: closeDetailSelect,
+  });
 }
 
 export function handleDetailDialogShortcut({
@@ -149,67 +122,36 @@ export function handleDetailDialogShortcut({
   openDateTextEdit: (field: DateField) => void;
   openDetailSelect: (field: DetailSelectField) => void;
 }) {
-  switch (key) {
-    case "j":
-    case "ArrowDown":
-      run(() => moveDetailField(1));
-      break;
-    case "k":
-    case "ArrowUp":
-      run(() => moveDetailField(-1));
-      break;
-    case "h":
-    case "ArrowLeft":
-      if (activeDetailField === "type") {
-        run(() => cycleTypeValue(-1));
-      } else if (activeDetailField === "status") {
-        run(() => cycleStatusValue(-1));
-      } else if (activeDetailField === "priority") {
-        run(() => cyclePriorityValue(-1));
-      }
-      break;
-    case "l":
-    case "ArrowRight":
-      if (activeDetailField === "type") {
-        run(() => cycleTypeValue(1));
-      } else if (activeDetailField === "status") {
-        run(() => cycleStatusValue(1));
-      } else if (activeDetailField === "priority") {
-        run(() => cyclePriorityValue(1));
-      }
-      break;
-    case "i":
-      if (isDateField(activeDetailField)) {
-        run(() => openDateTextEdit(activeDetailField));
-      } else {
-        run(focusActiveDetailField);
-      }
-      break;
-    case "Enter":
+  const cycle = (direction: 1 | -1) => {
+    if (activeDetailField === "type") cycleTypeValue(direction);
+    if (activeDetailField === "status") cycleStatusValue(direction);
+    if (activeDetailField === "priority") cyclePriorityValue(direction);
+  };
+  return dispatchShortcut("dialog", key, run, {
+    down: () => moveDetailField(1),
+    up: () => moveDetailField(-1),
+    previous: () => cycle(-1),
+    next: () => cycle(1),
+    focus: () => {
+      if (isDateField(activeDetailField)) openDateTextEdit(activeDetailField);
+      else focusActiveDetailField();
+    },
+    openField: () => {
       if (isDetailSelectField(activeDetailField)) {
-        run(() => {
-          focusDetailField(activeDetailField);
-          openDetailSelect(activeDetailField);
-        });
+        focusDetailField(activeDetailField);
+        openDetailSelect(activeDetailField);
       } else if (isDateField(activeDetailField)) {
-        run(() => {
-          focusDetailField(activeDetailField);
-          openDatePicker(activeDetailField);
-        });
+        focusDetailField(activeDetailField);
+        openDatePicker(activeDetailField);
       } else {
-        run(focusActiveDetailField);
+        focusActiveDetailField();
       }
-      break;
-    case "x":
-      if (isDateField(activeDetailField)) {
-        run(clearActiveDate);
-      }
-      break;
-    case "Escape":
-      run(onCloseDetailDialog);
-      break;
-  }
-  return true;
+    },
+    clearDate: () => {
+      if (isDateField(activeDetailField)) clearActiveDate();
+    },
+    close: onCloseDetailDialog,
+  });
 }
 
 export function handleProjectsShortcut({
@@ -229,34 +171,14 @@ export function handleProjectsShortcut({
   moveRootSelection: (direction: 1 | -1) => void;
   setActivePane: (pane: ActivePane) => void;
 }) {
-  switch (key) {
-    case "j":
-    case "ArrowDown":
-      run(() => moveRootSelection(1));
-      break;
-    case "k":
-    case "ArrowUp":
-      run(() => moveRootSelection(-1));
-      break;
-    case "l":
-    case "ArrowRight":
-    case "Enter":
-      run(() => setActivePane("center"));
-      break;
-    case "o":
-      run(createRootInProjects);
-      break;
-    case "J":
-      run(moveActiveRootDown);
-      break;
-    case "K":
-      run(moveActiveRootUp);
-      break;
-    case "Escape":
-      run(() => setActivePane("center"));
-      break;
-  }
-  return true;
+  return dispatchShortcut("projects", key, run, {
+    down: () => moveRootSelection(1),
+    up: () => moveRootSelection(-1),
+    workspace: () => setActivePane("center"),
+    addProject: createRootInProjects,
+    moveDown: moveActiveRootDown,
+    moveUp: moveActiveRootUp,
+  });
 }
 
 export function handleCalendarViewShortcut({
@@ -272,22 +194,12 @@ export function handleCalendarViewShortcut({
   onOpenDetailDialog: () => void;
   resetCalendarMonthToToday: () => void;
 }) {
-  switch (key) {
-    case "i":
-    case "Enter":
-      run(onOpenDetailDialog);
-      break;
-    case "H":
-      run(() => moveCalendarMonth(-1));
-      break;
-    case "L":
-      run(() => moveCalendarMonth(1));
-      break;
-    case "t":
-      run(resetCalendarMonthToToday);
-      break;
-  }
-  return true;
+  return dispatchShortcut("calendar", key, run, {
+    edit: onOpenDetailDialog,
+    previousMonth: () => moveCalendarMonth(-1),
+    nextMonth: () => moveCalendarMonth(1),
+    resetMonth: resetCalendarMonthToToday,
+  });
 }
 
 export function handleReportViewShortcut({
@@ -299,13 +211,7 @@ export function handleReportViewShortcut({
   run: RunShortcut;
   onOpenDetailDialog: () => void;
 }) {
-  switch (key) {
-    case "i":
-    case "Enter":
-      run(onOpenDetailDialog);
-      break;
-  }
-  return true;
+  return dispatchShortcut("report", key, run, { edit: onOpenDetailDialog });
 }
 
 export function handleKanbanViewShortcut({
@@ -323,48 +229,15 @@ export function handleKanbanViewShortcut({
   moveKanbanStatus: (direction: 1 | -1) => Promise<unknown>;
   onOpenDetailDialog: () => void;
 }) {
-  switch (key) {
-    case "j":
-    case "ArrowDown":
-      run(() => moveKanbanSelection("down"));
-      break;
-    case "k":
-    case "ArrowUp":
-      run(() => moveKanbanSelection("up"));
-      break;
-    case "h":
-    case "ArrowLeft":
-      run(() => moveKanbanSelection("left"));
-      break;
-    case "l":
-    case "ArrowRight":
-      run(() => moveKanbanSelection("right"));
-      break;
-    case "H":
-      run(() => moveKanbanStatus(-1));
-      break;
-    case "L":
-      run(() => moveKanbanStatus(1));
-      break;
-    case "i":
-    case "Enter":
-      run(onOpenDetailDialog);
-      break;
-  }
-  return true;
-}
-
-export function getTreeJumpTarget(
-  key: string,
-  previousG: number | null,
-  now: number,
-  rows: FlatTreeNode[],
-) {
-  if (key === "G") return rows[rows.length - 1]?.node.id;
-  if (key === "g" && previousG !== null && now - previousG < 650) {
-    return rows[0]?.node.id;
-  }
-  return undefined;
+  return dispatchShortcut("kanban", key, run, {
+    down: () => moveKanbanSelection("down"),
+    up: () => moveKanbanSelection("up"),
+    left: () => moveKanbanSelection("left"),
+    right: () => moveKanbanSelection("right"),
+    previous: () => moveKanbanStatus(-1),
+    next: () => moveKanbanStatus(1),
+    edit: onOpenDetailDialog,
+  });
 }
 
 export function handleTreeViewShortcut({
@@ -383,14 +256,13 @@ export function handleTreeViewShortcut({
   moveSelection,
   onCopyLlmReview,
   onExportToFile,
-  onCloseDetailDialog,
   onOpenDetailDialog,
   onImportFromFile,
   onOpenLlmImport,
   outdentSelected,
-  consumeCollapseKey,
-  registerDeleteKey,
-  registerCollapseKey,
+  visibleNodes,
+  selectNode,
+  onTreeClipboard,
 }: {
   key: string;
   run: RunShortcut;
@@ -407,84 +279,42 @@ export function handleTreeViewShortcut({
   moveSelection: (direction: 1 | -1) => void;
   onCopyLlmReview: () => Promise<void>;
   onExportToFile: () => Promise<void>;
-  onCloseDetailDialog: () => void;
   onOpenDetailDialog: () => void;
   onImportFromFile: () => Promise<unknown>;
   onOpenLlmImport: () => Promise<void>;
   outdentSelected: () => Promise<void>;
-  consumeCollapseKey: () => boolean;
-  registerDeleteKey: () => boolean;
-  registerCollapseKey: () => void;
+  visibleNodes: FlatTreeNode[];
+  selectNode: (id: string) => void;
+  onTreeClipboard: (command: TreeClipboardCommand) => Promise<unknown>;
 }) {
-  switch (key) {
-    case "j":
-    case "ArrowDown":
-      run(() => moveSelection(1));
-      break;
-    case "k":
-    case "ArrowUp":
-      run(() => moveSelection(-1));
-      break;
-    case "h":
-    case "ArrowLeft":
-      run(handleH);
-      break;
-    case "l":
-    case "ArrowRight":
-      run(handleL);
-      break;
-    case "i":
-    case "Enter":
-      run(onOpenDetailDialog);
-      break;
-    case "z":
-      registerCollapseKey();
-      break;
-    case "a":
-      if (consumeCollapseKey()) {
-        run(collapseCurrentTree);
-      } else {
-        run(createChild);
-      }
-      break;
-    case "O":
-      run(createSiblingAbove);
-      break;
-    case "o":
-      run(createSiblingBelow);
-      break;
-    case "y":
-      run(onCopyLlmReview);
-      break;
-    case "p":
-      run(onOpenLlmImport);
-      break;
-    case "Y":
-      run(onExportToFile);
-      break;
-    case "P":
-      run(onImportFromFile);
-      break;
-    case "d":
-      if (registerDeleteKey()) {
-        run(deleteSelected);
-      }
-      break;
-    case "J":
-      run(moveSelectedDown);
-      break;
-    case "K":
-      run(moveSelectedUp);
-      break;
-    case ">":
-      run(indentSelected);
-      break;
-    case "<":
-      run(outdentSelected);
-      break;
-    case "Escape":
-      run(onCloseDetailDialog);
-      break;
-  }
-  return true;
+  const jump = (index: number) => {
+    const row = visibleNodes[index];
+    if (row) selectNode(row.node.id);
+  };
+  return dispatchShortcut("tree", key, run, {
+    down: () => moveSelection(1),
+    up: () => moveSelection(-1),
+    first: () => jump(0),
+    last: () => jump(visibleNodes.length - 1),
+    collapseNode: handleH,
+    expandNode: handleL,
+    edit: onOpenDetailDialog,
+    collapseTree: collapseCurrentTree,
+    addChild: createChild,
+    addAbove: createSiblingAbove,
+    addBelow: createSiblingBelow,
+    copyBranch: () => onTreeClipboard("copyBranch"),
+    copyNode: () => onTreeClipboard("copyNode"),
+    pasteBelow: () => onTreeClipboard("pasteBelow"),
+    pasteChild: () => onTreeClipboard("pasteChild"),
+    copyReview: onCopyLlmReview,
+    importReview: onOpenLlmImport,
+    exportJson: onExportToFile,
+    importJson: onImportFromFile,
+    delete: deleteSelected,
+    moveDown: moveSelectedDown,
+    moveUp: moveSelectedUp,
+    indent: indentSelected,
+    outdent: outdentSelected,
+  });
 }

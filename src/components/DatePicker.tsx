@@ -1,3 +1,4 @@
+import { handleDateTextShortcut } from "@/hooks/keyboardShortcutHandlers";
 import { useLanguage } from "@/app/LanguageProvider";
 import { SHORTCUT_KEYS } from "@/app/shortcutKeys";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
@@ -77,15 +78,15 @@ export function DatePicker({
   const handleTextKeyDown = (
     event: ReactKeyboardEvent<HTMLInputElement>,
   ) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      onCommitTextEdit();
-      return;
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onCancelTextEdit();
-    }
+    handleDateTextShortcut({
+      key: event.key,
+      run: (action) => {
+        event.preventDefault();
+        void action();
+      },
+      commitDateTextEdit: onCommitTextEdit,
+      cancelDateTextEdit: onCancelTextEdit,
+    });
   };
 
   return (

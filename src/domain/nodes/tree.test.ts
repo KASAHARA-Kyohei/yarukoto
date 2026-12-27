@@ -1,3 +1,4 @@
+import { getTreePath, isPathSegment } from "./treePath";
 import { describe, expect, it } from "vitest";
 import { findRootId, getAncestorIds, getScopedNodes, getVisibleTree } from "./tree";
 import type { YarukotoNode } from "./types";
@@ -106,4 +107,20 @@ describe("tree helpers", () => {
       start: "2026-06-01",
     });
   });
+});
+
+it("traces the fourth child past an expanded sibling without highlighting its descendants", () => {
+  const nodes = [
+    node("root", null), node("group", "root"), node("parent", "group"),
+    node("a", "parent"), node("nested", "a"), node("b", "parent"),
+    node("c", "parent"), node("d", "parent"), node("e", "parent"),
+  ];
+  const rows = getVisibleTree(nodes, "root", new Set(nodes.map(({ id }) => id)));
+  const path = getTreePath(rows, "d");
+  expect(path).toEqual([0, 1, 2, 7]);
+  expect(isPathSegment(path, 4, 2)).toBe(true);
+  expect(isPathSegment(path, 4, 3)).toBe(false);
+  expect(isPathSegment(path, 8, 2)).toBe(false);
+  expect(getTreePath(rows, "root")).toEqual([0]);
+  expect(getTreePath(rows, null)).toEqual([]);
 });

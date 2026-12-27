@@ -1,3 +1,4 @@
+import { getTreePath, isPathSegment } from "@/domain/nodes/treePath";
 import { useLanguage } from "@/app/LanguageProvider";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
@@ -47,11 +48,15 @@ function getTreeColumns(periodColumnMinWidth: number) {
 }
 
 function IndentGuides({
+  path,
+  row,
   depth,
   guideColumns,
   hasExpandedChildren,
   isLastSibling,
 }: {
+  path: number[];
+  row: number;
   depth: number;
   guideColumns: boolean[];
   hasExpandedChildren: boolean;
@@ -59,13 +64,16 @@ function IndentGuides({
 }) {
   const nodeLeft = TOGGLE_CENTER + depth * INDENT_STEP;
   const branchLeft = nodeLeft - INDENT_STEP;
+  const onPath = path[depth] === row;
+  const vertical = (column: number) =>
+    isPathSegment(path, row, column) ? "bg-primary/80" : GUIDE_COLOR;
 
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0" data-tree-guides>
       {guideColumns.slice(0, -1).map((shouldContinue, index) =>
         shouldContinue ? (
           <span
-            className={cn("absolute bottom-0 w-px", GUIDE_COLOR)}
+            className={cn("absolute bottom-0 w-px", vertical(index))}
             key={index}
             style={{
               left: TOGGLE_CENTER + index * INDENT_STEP,
@@ -77,18 +85,21 @@ function IndentGuides({
       {depth > 0 ? (
         <>
           <span
-            className={cn("absolute w-px", GUIDE_COLOR, isLastSibling ? "bottom-1/2" : "bottom-0")}
+            className={cn("absolute w-px", vertical(depth - 1), isLastSibling || onPath ? "bottom-1/2" : "bottom-0")}
             style={{ left: branchLeft, top: -TREE_ROW_GAP }}
           />
+          {onPath && !isLastSibling && (
+            <span className={cn("absolute top-1/2 bottom-0 w-px", GUIDE_COLOR)} style={{ left: branchLeft }} />
+          )}
           <span
-            className={cn("absolute top-1/2 h-px -translate-y-1/2", GUIDE_COLOR)}
+            className={cn("absolute top-1/2 h-px -translate-y-1/2", onPath ? "bg-primary/80" : GUIDE_COLOR)}
             style={{ left: branchLeft, width: INDENT_STEP }}
           />
         </>
       ) : null}
       {hasExpandedChildren ? (
         <span
-          className={cn("absolute bottom-0 w-px", GUIDE_COLOR)}
+          className={cn("absolute bottom-0 w-px", onPath && depth + 1 < path.length ? "bg-primary/80" : GUIDE_COLOR)}
           style={{ left: nodeLeft, top: "calc(50% + 14px)" }}
         />
       ) : null}
@@ -122,6 +133,7 @@ export function TreeView({
   visibleNodes: FlatTreeNode[];
 }) {
   const { language, t } = useLanguage();
+  const path = useMemo(() => getTreePath(visibleNodes, selectedId), [visibleNodes, selectedId]);
   const progressFilterLabels = {
     zero: "0%",
     partial: "1–99%",
@@ -213,7 +225,35 @@ export function TreeView({
   }, [selectedId, visibleNodes]);
 
   return (
-    <div className="flex-1 overflow-auto px-2 py-3" ref={scrollContainerRef}>
+    <>
+    <div className="flex shrink-0 items-center gap-3 border-b border-border px-3 py-2">
+      <nav className="flex min-w-0 flex-1 items-center gap-1 text-xs" aria-label={t.hierarchy}>
+        {path.map((index, depth) => {
+          const { node } = visibleNodes[index];
+          const title = getNodeDisplayTitle(node, language);
+          const current = depth === path.length - 1;
+          return (
+            <div className="flex min-w-0 items-center gap-1" key={node.id}>
+              {depth > 0 && <ChevronRight className="size-3 shrink-0 text-muted-foreground" />}
+              {current ? (
+                <span aria-current="location" className="truncate font-semibold" title={title}>{title}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="truncate rounded px-1 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  title={title}
+                  onKeyDown={(event) => { if (event.key === "Enter") event.stopPropagation(); }}
+                  onClick={() => onSelectNode(node.id)}
+                >
+                  {title}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </nav>
+    </div>
+    <div className="min-h-0 flex-1 overflow-auto px-2 py-3" ref={scrollContainerRef}>
       {!isFiltered && visibleNodes.length === 0 ? (
         <div className="p-8 text-center text-sm text-muted-foreground">
           {t.treeEmpty}
@@ -288,7 +328,7 @@ export function TreeView({
                 node,
                 depth,
                 hasChildren,
-              }) => {
+              }, row) => {
                 const isSelected = node.id === selectedId;
                 const isExpanded = expandedIds.has(node.id);
                 const isInvalidRange = isInvalidDateRange(node);
@@ -297,10 +337,11 @@ export function TreeView({
                   <div
                     className={cn(
                       "group mb-1 grid h-11 items-center rounded-md border text-sm transition-colors",
-                      isInvalidRange && "border-amber-300/70",
+                      depth === 0 && hasChildren && "bg-muted/50",
                       isSelected
-                        ? "border-primary/70 bg-background"
+                        ? "border-primary/80 bg-primary/10"
                         : "border-transparent hover:bg-muted",
+                      !isSelected && isInvalidRange && "border-amber-300/70",
                     )}
                     key={node.id}
                     onClick={() => onSelectNode(node.id)}
@@ -309,6 +350,8 @@ export function TreeView({
                   >
                     <div className="relative flex min-w-0 items-center gap-1 self-stretch pr-1 pl-2">
                       <IndentGuides
+                        path={path}
+                        row={row}
                         depth={depth}
                         guideColumns={guideColumns}
                         hasExpandedChildren={hasChildren && isExpanded}
@@ -349,6 +392,7 @@ export function TreeView({
                             "min-w-0 truncate rounded-md px-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             isSelected && "bg-accent",
                           )}
+                          title={getNodeDisplayTitle(node, language)}
                           data-node-focus-id={node.id}
                           type="button"
                         >
@@ -424,5 +468,6 @@ export function TreeView({
         </div>
       )}
     </div>
+    </>
   );
 }

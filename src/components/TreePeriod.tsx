@@ -20,10 +20,7 @@ function TrackMarkers({ markers }: { markers: TimelineMarker[] }) {
     <>
       {markers.map((marker) => (
         <span
-          className={cn(
-            "absolute inset-y-0 w-px",
-            marker.kind === "week" ? "bg-border/35" : "bg-border/50",
-          )}
+          className={cn("absolute inset-y-0 w-px", marker.kind === "week" ? "bg-border/35" : "bg-border/50")}
           key={marker.dateKey}
           style={{ left: marker.left }}
         />
@@ -47,10 +44,7 @@ function TruncationMarks({
 }) {
   return (
     <span
-      className={cn(
-        "absolute z-10 flex gap-[2px]",
-        side === "left" ? "left-0 pl-[1px]" : "right-0 pr-[1px]",
-      )}
+      className={cn("absolute z-10 flex gap-[2px]", side === "left" ? "left-0 pl-[1px]" : "right-0 pr-[1px]")}
       style={{ top }}
     >
       <span
@@ -105,18 +99,10 @@ function TimelineTrack({
               style={aggregateBarStyle}
             />
             {aggregateBarStyle.truncatedLeft ? (
-              <TruncationMarks
-                barClassName="bg-foreground/25"
-                side="left"
-                top={14}
-              />
+              <TruncationMarks barClassName="bg-foreground/25" side="left" top={14} />
             ) : null}
             {aggregateBarStyle.truncatedRight ? (
-              <TruncationMarks
-                barClassName="bg-foreground/25"
-                side="right"
-                top={14}
-              />
+              <TruncationMarks barClassName="bg-foreground/25" side="right" top={14} />
             ) : null}
           </>
         ) : null}
@@ -138,18 +124,10 @@ function TimelineTrack({
               style={{ left: barStyle.endMarkerLeft }}
             />
             {barStyle.truncatedLeft ? (
-              <TruncationMarks
-                barClassName={barClassName}
-                side="left"
-                top={4}
-              />
+              <TruncationMarks barClassName={barClassName} side="left" top={4} />
             ) : null}
             {barStyle.truncatedRight ? (
-              <TruncationMarks
-                barClassName={barClassName}
-                side="right"
-                top={4}
-              />
+              <TruncationMarks barClassName={barClassName} side="right" top={4} />
             ) : null}
           </>
         ) : null}
@@ -158,11 +136,7 @@ function TimelineTrack({
   );
 }
 
-function TimelineLabels({
-  markers,
-}: {
-  markers: TimelineMarker[];
-}) {
+function TimelineLabels({ markers }: { markers: TimelineMarker[] }) {
   return (
     <>
       {markers
@@ -171,9 +145,7 @@ function TimelineLabels({
           <span
             className={cn(
               "absolute top-0.5 -translate-x-1/2 whitespace-nowrap text-[9px]",
-              marker.kind === "quarter"
-                ? "font-semibold text-foreground/75"
-                : "text-muted-foreground/80",
+              marker.kind === "quarter" ? "font-semibold text-foreground/75" : "text-muted-foreground/80",
             )}
             key={`${marker.dateKey}-${marker.kind}`}
             style={{ left: marker.left }}
@@ -215,10 +187,7 @@ export function TreePeriodHeader({
             <TimelineRail>
               <TrackMarkers markers={markers} />
               {todayLineStyle ? (
-                <span
-                  className="absolute inset-y-0 z-[1] w-px bg-primary/80"
-                  style={todayLineStyle}
-                />
+                <span className="absolute inset-y-0 z-[1] w-px bg-primary/80" style={todayLineStyle} />
               ) : null}
               {timelineMode === "medium" || timelineMode === "long" || timelineMode === "xlong" ? (
                 <TimelineLabels markers={markers} />
@@ -236,12 +205,14 @@ export function TreePeriodHeader({
 }
 
 export function TreePeriodCell({
+  gantt,
   descendantPeriod,
   markers,
   node,
   timelineBounds,
   todayLineStyle,
 }: {
+  gantt: boolean;
   descendantPeriod: PeriodRange | null;
   markers: TimelineMarker[];
   node: Pick<YarukotoNode, "dueDate" | "startDate" | "status">;
@@ -251,14 +222,10 @@ export function TreePeriodCell({
   const { language, t } = useLanguage();
   const due = getDueState(node.dueDate);
   const periodStyle = getPeriodBarStyle(node, timelineBounds);
-  const aggregateBarStyle = descendantPeriod
-    ? getPeriodBarStyle(descendantPeriod, timelineBounds)
-    : null;
+  const aggregateBarStyle = descendantPeriod ? getPeriodBarStyle(descendantPeriod, timelineBounds) : null;
   const isInvalidRange = isInvalidDateRange(node);
   const isCompleted = node.status === "Done";
-  const barClassName = isCompleted
-    ? "bg-zinc-400/70"
-    : isInvalidRange ? "bg-amber-500" : due.barClassName;
+  const barClassName = isCompleted ? "bg-zinc-400/70" : isInvalidRange ? "bg-amber-500" : due.barClassName;
   const periodLabel =
     node.startDate || node.dueDate
       ? formatPeriodLabel(node.startDate, node.dueDate, language)
@@ -270,26 +237,39 @@ export function TreePeriodCell({
     <>
       <div className="flex min-w-0 flex-col pr-2 text-xs font-medium tabular-nums">
         <span
-          className={cn("truncate", isInvalidRange ? "text-amber-700 dark:text-amber-400"
-            : isCompleted || !periodLabel ? "text-muted-foreground" : due.textClassName)}
+          className={cn(
+            "truncate",
+            isInvalidRange
+              ? "text-amber-800 [[data-theme=tokyo-night]_&]:text-amber-400"
+              : isCompleted || !periodLabel
+                ? "text-muted-foreground"
+                : due.textClassName,
+            !isCompleted &&
+              due.textClassName === "text-amber-800" &&
+              "[[data-theme=tokyo-night]_&]:text-amber-400",
+          )}
           title={periodLabel ?? t.noPeriod}
         >
           {periodLabel ?? "—"}
         </span>
         {isInvalidRange && (
-          <span className="text-[10px] text-amber-700 dark:text-amber-400">{t.reversedDates}</span>
+          <span className="text-[10px] text-amber-800 [[data-theme=tokyo-night]_&]:text-amber-400">
+            {t.reversedDates}
+          </span>
         )}
       </div>
-      <div className="col-start-7 row-start-1 mr-2 min-w-0">
-        <TimelineTrack
-          aggregateBarStyle={aggregateBarStyle}
-          barClassName={barClassName}
-          barStyle={periodStyle}
-          boundsLabel={periodLabel ?? "timeline"}
-          markers={markers}
-          todayLineStyle={todayLineStyle}
-        />
-      </div>
+      {gantt && (
+        <div className="col-start-7 row-start-1 mr-2 min-w-0">
+          <TimelineTrack
+            aggregateBarStyle={aggregateBarStyle}
+            barClassName={barClassName}
+            barStyle={periodStyle}
+            boundsLabel={periodLabel ?? "timeline"}
+            markers={markers}
+            todayLineStyle={todayLineStyle}
+          />
+        </div>
+      )}
     </>
   );
 }

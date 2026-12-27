@@ -1,6 +1,6 @@
 import { useLanguage } from "@/app/LanguageProvider";
 import { SHORTCUT_KEYS } from "@/app/shortcutKeys";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { CalendarView } from "./components/CalendarView";
 import { CenterHeader } from "./components/CenterHeader";
@@ -17,7 +17,7 @@ import { buildTaskProgressMap } from "./domain/nodes/progress";
 import { getVisibleTree } from "./domain/nodes/tree";
 import { filterTreeNodes, type TreeFilters } from "./domain/nodes/treeFilters";
 import { Toolbar } from "./components/Toolbar";
-import { TreeView } from "./components/TreeView";
+import { TreeView, type TreeMode } from "./components/TreeView";
 import type {
   ActivePane,
   CenterView,
@@ -41,10 +41,16 @@ function App() {
   const [activePane, setActivePane] = useState<ActivePane>("center");
   const [isProjectsPaneVisible, setIsProjectsPaneVisible] = useState(true);
   const [centerView, setCenterView] = useState<CenterView>("tree");
+  const [treeMode, setTreeMode] = useState<TreeMode>(() => {
+    const stored = localStorage.getItem("yarukoto.treeMode");
+    return stored === "detail" || stored === "list" ? stored : "gantt";
+  });
+  const inline = centerView === "tree" && treeMode === "detail";
   const pastedRow = useRef<string | null>(null);
   const [treeFilters, setTreeFilters] = useState<TreeFilters>({});
   const [collapsedFilterIds, setCollapsedFilterIds] = useState(new Set<string>());
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
+  // In detail mode the panel stays visible. Only editing captures detail shortcuts.
   const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false);
   const [isFocusHintOpen, setIsFocusHintOpen] = useState(false);
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
@@ -273,6 +279,14 @@ function App() {
     updateSelected,
   });
 
+  const focusTitleFor = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (inline && isDetailDialogOpen && selectedId && focusTitleFor.current === selectedId) {
+      titleInputRef.current?.focus();
+      focusTitleFor.current = null;
+    }
+  }, [inline, isDetailDialogOpen, selectedId]);
+
   const openDetailEditor = useCallback((node: YarukotoNode | null) => {
     if (!node) {
       return;
@@ -280,7 +294,13 @@ function App() {
     setActivePane("center");
     setIsDetailDialogOpen(true);
     setActiveDetailField("title");
-  }, []);
+    if (inline) focusTitleFor.current = node.id;
+  }, [inline]);
+
+  const closeEditor = () => {
+    setIsDetailDialogOpen(false);
+    if (inline) centerPaneRef.current?.focus({ preventScroll: true });
+  };
 
   const handleEditNode = useCallback((nodeId: string) => {
     if (isMutating) return;
@@ -449,7 +469,7 @@ function App() {
     openDateTextEdit,
     openDetailSelect,
     openDetailSelectField,
-    onCloseDetailDialog: () => setIsDetailDialogOpen(false),
+    onCloseDetailDialog: closeEditor,
     onCloseShortcutHelp: () => setIsShortcutHelpOpen(false),
     onOpenDetailDialog: () => openDetailEditor(selectedNode),
     onTreeClipboard: async (command) => {
@@ -498,8 +518,60 @@ function App() {
     );
   }
 
+  const editor = (
+    <NodeDetailDialog
+      inline={inline}
+      activeField={activeDetailField}
+      activeDateField={activeDateField}
+      calendarCursorDate={calendarCursorDate}
+      dateEditMode={dateEditMode}
+      dateInputError={dateInputError}
+      dateTextDraft={dateDraftValue}
+      detailFieldRefs={detailFieldRefs}
+      node={selectedNode}
+      onCancelDateTextEdit={cancelDateTextEdit}
+      onClearDateField={clearDateField}
+      onCommitDateTextEdit={commitDateTextEdit}
+      onCloseDetailSelect={closeDetailSelect}
+      onCommitOpenDetailSelect={commitOpenDetailSelect}
+      onDateDraftValueChange={setDateDraftValue}
+      onDateOpenChange={handleDateOpenChange}
+      onDateSelect={handleDateSelect}
+      openDetailSelectField={openDetailSelectField}
+      open={isDetailDialogOpen}
+      onMoveOpenDetailSelect={moveOpenDetailSelect}
+      priorityValue={priorityValue}
+      saveError={saveError}
+      saveStatus={saveStatus}
+      statusValue={statusValue}
+      taskProgress={selectedTaskProgress}
+      titleInputRef={titleInputRef}
+      typeValue={typeValue}
+      onActivateField={setActiveDetailField}
+      onOpenChange={(open) => open ? setIsDetailDialogOpen(true) : closeEditor()}
+      onPriorityOpenChange={handlePriorityOpenChange}
+      onPriorityValueChange={handlePriorityValueChange}
+      onStatusOpenChange={handleStatusOpenChange}
+      onStatusValueChange={handleStatusValueChange}
+      onTypeOpenChange={handleTypeOpenChange}
+      onTypeValueChange={handleTypeValueChange}
+      onUpdateNode={(patch) => void updateSelected(patch)}
+    />
+  );
+
+  const leavePanel = (target: EventTarget) => {
+    if (inline && isDetailDialogOpen && target instanceof Element &&
+        target.closest("main") && !target.closest("[data-detail-panel]")) {
+      setIsDetailDialogOpen(false);
+    }
+  };
+
   return (
-    <main className="flex h-full min-h-0 bg-background text-foreground">
+    <main
+      className="flex h-full min-h-0 bg-background text-foreground"
+      onPointerDownCapture={(event) => leavePanel(event.target)}
+      onFocusCapture={(event) => leavePanel(event.target)}
+    >
       <ProjectsPane
         activePane={activePane}
         activeRootId={activeRootId}
@@ -559,6 +631,12 @@ function App() {
               onExport={() => void copyReview()}
             />
             <TreeView
+              mode={treeMode}
+              panel={inline ? editor : null}
+              onModeChange={(mode) => {
+                setTreeMode(mode);
+                localStorage.setItem("yarukoto.treeMode", mode);
+              }}
               editDisabled={isMutating}
               expandedIds={treeExpandedIds}
               filters={treeFilters}
@@ -653,50 +731,7 @@ function App() {
           )}
         </footer>
       </section>
-      <NodeDetailDialog
-        activeField={activeDetailField}
-        activeDateField={activeDateField}
-        calendarCursorDate={calendarCursorDate}
-        dateEditMode={dateEditMode}
-        dateInputError={dateInputError}
-        dateTextDraft={dateDraftValue}
-        detailFieldRefs={{
-          dueDate: dueDateButtonRef,
-          memo: memoTextareaRef,
-          priority: priorityTriggerRef,
-          startDate: startDateButtonRef,
-          status: statusTriggerRef,
-          type: typeTriggerRef,
-        }}
-        node={selectedNode}
-        onCancelDateTextEdit={cancelDateTextEdit}
-        onClearDateField={clearDateField}
-        onCommitDateTextEdit={commitDateTextEdit}
-        onCloseDetailSelect={closeDetailSelect}
-        onCommitOpenDetailSelect={commitOpenDetailSelect}
-        onDateDraftValueChange={setDateDraftValue}
-        onDateOpenChange={handleDateOpenChange}
-        onDateSelect={handleDateSelect}
-        openDetailSelectField={openDetailSelectField}
-        open={isDetailDialogOpen}
-        onMoveOpenDetailSelect={moveOpenDetailSelect}
-        priorityValue={priorityValue}
-        saveError={saveError}
-        saveStatus={saveStatus}
-        statusValue={statusValue}
-        taskProgress={selectedTaskProgress}
-        titleInputRef={titleInputRef}
-        typeValue={typeValue}
-        onActivateField={setActiveDetailField}
-        onOpenChange={setIsDetailDialogOpen}
-        onPriorityOpenChange={handlePriorityOpenChange}
-        onPriorityValueChange={handlePriorityValueChange}
-        onStatusOpenChange={handleStatusOpenChange}
-        onStatusValueChange={handleStatusValueChange}
-        onTypeOpenChange={handleTypeOpenChange}
-        onTypeValueChange={handleTypeValueChange}
-        onUpdateNode={(patch) => void updateSelected(patch)}
-      />
+      {!inline && editor}
       <LlmTreeImportDialog
         clipboardError={clipboardError}
         isImporting={isMutating}

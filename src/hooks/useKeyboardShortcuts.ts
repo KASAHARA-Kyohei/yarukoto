@@ -288,7 +288,7 @@ export function useKeyboardShortcuts({
     const activeElement = document.activeElement;
     if (
       activeElement instanceof HTMLElement &&
-      activeElement.closest("[data-slot='dialog-content']")
+      activeElement.closest("[data-slot='dialog-content'], [data-detail-panel]")
     ) {
       activeElement.blur();
     }
@@ -328,7 +328,7 @@ export function useKeyboardShortcuts({
     if (
       activeElement instanceof HTMLElement &&
       activeElement !== nextField &&
-      activeElement.closest("[data-slot='dialog-content']")
+      activeElement.closest("[data-slot='dialog-content'], [data-detail-panel]")
     ) {
       activeElement.blur();
     }
@@ -344,7 +344,7 @@ export function useKeyboardShortcuts({
       if (
         activeElement instanceof HTMLElement &&
         activeElement !== nextField &&
-        activeElement.closest("[data-slot='dialog-content']")
+        activeElement.closest("[data-slot='dialog-content'], [data-detail-panel]")
       ) {
         activeElement.blur();
       }
@@ -426,6 +426,10 @@ export function useKeyboardShortcuts({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) {
+        sequence.reset();
+        return;
+      }
       const key = shortcutToken(event);
       if (isShortcutHelpOpen) {
         sequence.reset();
@@ -456,7 +460,7 @@ export function useKeyboardShortcuts({
         void action();
       };
 
-      if (!key || event.isComposing) {
+      if (!key) {
         sequence.reset();
         return;
       }

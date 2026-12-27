@@ -267,34 +267,29 @@ export function TreePeriodCell({
         : null;
 
   return (
-    <div className="mr-2 min-w-0">
-      <div className="mb-0.5 flex min-h-4 items-center justify-end gap-2">
-        {isInvalidRange ? (
-          <span className="text-[10px] font-medium text-amber-800">
-            {t.reversedDates}
-          </span>
-        ) : null}
-        {periodLabel ? (
-          <span
-            className={cn(
-              "truncate text-[10px] font-medium",
-              isInvalidRange ? "text-amber-800"
-                : isCompleted ? "text-muted-foreground" : due.textClassName,
-            )}
-            title={periodLabel}
-          >
-            {periodLabel}
-          </span>
-        ) : null}
+    <>
+      <div className="flex min-w-0 flex-col pr-2 text-xs font-medium tabular-nums">
+        <span
+          className={cn("truncate", isInvalidRange ? "text-amber-700 dark:text-amber-400"
+            : isCompleted || !periodLabel ? "text-muted-foreground" : due.textClassName)}
+          title={periodLabel ?? t.noPeriod}
+        >
+          {periodLabel ?? "—"}
+        </span>
+        {isInvalidRange && (
+          <span className="text-[10px] text-amber-700 dark:text-amber-400">{t.reversedDates}</span>
+        )}
       </div>
-      <TimelineTrack
-        aggregateBarStyle={aggregateBarStyle}
-        barClassName={barClassName}
-        barStyle={periodStyle}
-        boundsLabel={periodLabel ?? "timeline"}
-        markers={markers}
-        todayLineStyle={todayLineStyle}
-      />
-    </div>
+      <div className="col-start-7 row-start-1 mr-2 min-w-0">
+        <TimelineTrack
+          aggregateBarStyle={aggregateBarStyle}
+          barClassName={barClassName}
+          barStyle={periodStyle}
+          boundsLabel={periodLabel ?? "timeline"}
+          markers={markers}
+          todayLineStyle={todayLineStyle}
+        />
+      </div>
+    </>
   );
 }

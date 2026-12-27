@@ -3,9 +3,9 @@ import type { TimelineLineStyle } from "@/domain/nodes/period";
 import { buildProgressLineVertices, type ProgressLinePoint } from "@/domain/nodes/progressLine";
 
 // TreeView rows are 44px high with a 4px bottom gap. The 8px period bar
-// sits 6px into the track, below its 16px label, 2px gap, and 1px row border.
+// sits 6px into the track, which is centered in the 44px row (10px top inset).
 const ROW_PITCH = 48;
-const BAR_CENTER = 29;
+const BAR_CENTER = 20;
 
 export function TreeProgressLine({
   points,
@@ -30,7 +30,7 @@ export function TreeProgressLine({
       className="pointer-events-none absolute inset-y-0 inset-x-px z-10 grid"
       style={{ gridTemplateColumns: treeColumns }}
     >
-      <div className="relative col-start-6 mr-2">
+      <div className="relative col-start-7 mr-2">
         <div className="absolute inset-y-0 inset-x-2">
           <svg
             aria-label={t.progressLineHelp}

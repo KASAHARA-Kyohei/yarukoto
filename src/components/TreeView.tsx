@@ -43,7 +43,7 @@ const TREE_ROW_GAP = 6; // 4px between rows plus the two 1px borders.
 const GUIDE_COLOR = "bg-muted-foreground/45";
 
 function getTreeColumns(periodColumnMinWidth: number) {
-  return `minmax(320px, 520px) 68px 74px 82px 92px minmax(${periodColumnMinWidth}px, 1fr)`;
+  return `minmax(320px, 520px) 120px 68px 74px 82px 92px minmax(${periodColumnMinWidth}px, 1fr)`;
 }
 
 function IndentGuides({
@@ -168,7 +168,7 @@ export function TreeView({
     [periodColumnMinWidth],
   );
   const treeMinWidth = useMemo(
-    () => 320 + 68 + 74 + 82 + 92 + periodColumnMinWidth + 40,
+    () => 320 + 120 + 68 + 74 + 82 + 92 + periodColumnMinWidth + 40,
     [periodColumnMinWidth],
   );
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -239,6 +239,7 @@ export function TreeView({
                 </button>
               ) : null}
             </div>
+            <span>{language === "ja" ? "期間" : "Period"}</span>
             <TreeFilterHeader
               label="Type"
               options={NODE_TYPES}
@@ -372,6 +373,13 @@ export function TreeView({
                         onEditNode={onEditNode}
                       />
                     </div>
+                    <TreePeriodCell
+                      descendantPeriod={descendantPeriod}
+                      markers={markers}
+                      node={node}
+                      timelineBounds={timelineBounds}
+                      todayLineStyle={todayLineStyle}
+                    />
                     <Badge
                       variant="outline"
                       className={cn(
@@ -402,13 +410,6 @@ export function TreeView({
                     <div className="min-w-0 pr-2">
                       <TaskProgressInline progress={taskProgress} />
                     </div>
-                    <TreePeriodCell
-                      descendantPeriod={descendantPeriod}
-                      markers={markers}
-                      node={node}
-                      timelineBounds={timelineBounds}
-                      todayLineStyle={todayLineStyle}
-                    />
                   </div>
                 );
               },
